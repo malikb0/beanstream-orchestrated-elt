@@ -1,2 +1,4 @@
-# Scaffold placeholder: the owner wires the code location in Task 2.
-load_from: []
+load_from:
+  - python_module:
+      module_name: orchestration.definitions
+      working_directory: .
