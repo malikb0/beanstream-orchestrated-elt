@@ -19,9 +19,17 @@ queries the loaded tables for their counts, verifies the 40/12/4/362/270
 contract (688 rows), and records the load summary (dataset, location,
 per-table counts, row total, log path) as metadata.
 
-The remaining two assets are still Task 2 skeletons: they log and
-return without running any command. Real behaviour arrives in Tasks
-6-8.
+Task 6: ``parity_gate`` runs scripts/parity_gate.sh the same way. The
+script runs the six-KPI query (sql/kpi_parity.sql) plus five row-count
+checks, four FK orphan checks, and five duplicate-PK checks against the
+BigQuery copy, compares every result with the Task 4 baseline constants,
+and exits non-zero on any mismatch; the asset streams the output to its
+log, records the parity summary (KPI values, counts, orphan and
+duplicate results, report path) as metadata, and fails the run on a
+non-zero gate exit. A mismatch is never retried.
+
+The remaining asset (``notify``) is still a Task 2 skeleton: it logs and
+returns without running any command. Real behaviour arrives in Task 8.
 """
 
 import csv
@@ -47,6 +55,10 @@ EXPORT_MANIFEST = EXPORT_DIR / "manifest.json"
 EXPORT_RUN_LOG_DIR = REPO_ROOT / "data" / "runs" / "export_marts"
 LOAD_MARTS_SCRIPT = REPO_ROOT / "scripts" / "load_marts.sh"
 BQ_LOAD_RUN_LOG_DIR = REPO_ROOT / "data" / "runs" / "bq_load"
+PARITY_GATE_SCRIPT = REPO_ROOT / "scripts" / "parity_gate.sh"
+PARITY_RUN_LOG_DIR = REPO_ROOT / "data" / "runs" / "parity_gate"
+CLOUD_KPIS_CSV = REPO_ROOT / "data" / "parity" / "cloud_kpis.csv"
+PARITY_REPORT_DOC = "docs/parity-report.md"
 CONTRACT_DOC = "docs/run-contract.md"
 # Cloud-side row-count contract for the five loaded tables (Task 5 gate).
 EXPECTED_BQ_COUNTS = {
@@ -67,6 +79,12 @@ DBT_STATS_RE = re.compile(
 )
 # Classic dbt summary line, e.g. "95 of 95 tests PASS"
 CLASSIC_SUMMARY_RE = re.compile(r"(?P<passed>\d+)\s+of\s+(?P<total>\d+)\s+tests?\s+PASS")
+# One per-metric line from scripts/parity_gate.sh, e.g.:
+# "KPI revenue: cloud=7261.5 target=7261.50 PASS"
+PARITY_CHECK_RE = re.compile(
+    r"^(?P<kind>KPI|COUNT|ORPHAN|DUPPK)\s+(?P<name>\S+):\s+"
+    r"cloud=(?P<cloud>\S+)\s+target=(?P<target>\S+)\s+(?P<verdict>PASS|FAIL)$"
+)
 
 
 def _parse_dbt_summary(output: str) -> dict:
@@ -582,10 +600,153 @@ def _query_bq_counts(context, bigquery: BigQueryResource, bq_project: str) -> tu
         "expected_output": "docs/parity-report.md, data/parity/cloud_kpis.csv, exit code 0",
     },
 )
-def parity_gate(context) -> dict:
-    """Skeleton only: verify counts and KPIs against BigQuery (Task 6-7)."""
-    context.log.info("parity_gate: not implemented in Task 2 - skeleton; no command is run")
-    return {"asset": "parity_gate", "implemented": False}
+def parity_gate(context, bigquery: BigQueryResource) -> dict:
+    """Run scripts/parity_gate.sh: the hard parity gate (Task 6).
+
+    Streams the command output to the Dagster log and to a per-run file
+    under data/runs/parity_gate/, parses the per-metric PASS/FAIL lines,
+    and records the parity summary (six KPI values, five counts, four
+    FK orphan checks, five duplicate-PK checks, report path) as
+    metadata. Raises if the project env var is unset, the gate script
+    exits non-zero, or a zero exit did not carry the full 6+5+4+5 check
+    set - a mismatch or a skipped check fails the run, and the gate is
+    never retried, because retrying a wrong number only reproduces it.
+    """
+    project_env_var = bigquery.project_env_var
+    bq_project = os.environ.get(project_env_var, "").strip()
+    if not bq_project:
+        raise RuntimeError(
+            f"parity_gate: environment variable {project_env_var} is not set. Export the "
+            f"target BigQuery project id before running this asset (it is never stored "
+            f"in a tracked file)."
+        )
+
+    if not PARITY_GATE_SCRIPT.is_file():
+        raise RuntimeError(f"parity_gate wrapper script not found: {PARITY_GATE_SCRIPT}")
+
+    script_rel = "scripts/parity_gate.sh"
+    command = ["bash", script_rel]
+    command_display = f"bash {script_rel}"
+    env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
+    cwd = REPO_ROOT
+
+    PARITY_RUN_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = PARITY_RUN_LOG_DIR / f"{context.run_id}.log"
+
+    started = datetime.now(timezone.utc)
+    t0 = time.monotonic()
+    context.log.info(f"parity_gate: running {command_display} (cwd: {cwd})")
+
+    proc = subprocess.Popen(
+        command,
+        cwd=str(cwd),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines: list[str] = []
+    header = (
+        f"command: {command_display}\n"
+        f"cwd: {cwd}\n"
+        f"run_id: {context.run_id}\n"
+        f"started: {started.isoformat()}\n"
+        + "-" * 72
+        + "\n"
+    )
+    with log_path.open("w", encoding="utf-8") as log_file:
+        log_file.write(header)
+        if proc.stdout is None:  # pragma: no cover - Popen guarantees a pipe here
+            raise RuntimeError("parity_gate: failed to capture gate output (no stdout pipe)")
+        for line in proc.stdout:
+            line = line.rstrip("\n")
+            lines.append(line)
+            log_file.write(line + "\n")
+            context.log.info(line)
+        exit_code = proc.wait()
+    duration_seconds = round(time.monotonic() - t0, 3)
+    ended = datetime.now(timezone.utc)
+
+    if exit_code != 0:
+        tail = "\n".join(lines[-10:]) or "<no output>"
+        context.log.error(
+            f"parity_gate failed: command `{command_display}` exited with code {exit_code}; "
+            f"see log {log_path}"
+        )
+        raise RuntimeError(
+            f"parity_gate failed: command `{command_display}` exited with code {exit_code}. "
+            f"Full output: {log_path}. Last lines:\n{tail}"
+        )
+
+    checks: dict[str, dict[str, dict]] = {"KPI": {}, "COUNT": {}, "ORPHAN": {}, "DUPPK": {}}
+    for line in lines:
+        match = PARITY_CHECK_RE.match(line)
+        if match:
+            checks[match.group("kind")][match.group("name")] = {
+                "cloud": match.group("cloud"),
+                "target": match.group("target"),
+                "verdict": match.group("verdict"),
+            }
+
+    # A zero exit must carry the full check set, every verdict PASS: a
+    # gate that silently skipped checks or compared zero rows is exactly
+    # what this asset exists to prevent.
+    expected_checks = {"KPI": 6, "COUNT": 5, "ORPHAN": 4, "DUPPK": 5}
+    for kind, expected in expected_checks.items():
+        if len(checks[kind]) != expected or any(
+            result["verdict"] != "PASS" for result in checks[kind].values()
+        ):
+            raise RuntimeError(
+                f"parity_gate: gate exited 0 but the check set is incomplete or not all "
+                f"PASS ({kind}: {len(checks[kind])}/{expected} parsed). Log: {log_path}"
+            )
+
+    parity_ok_line = next(
+        (line for line in reversed(lines) if line.startswith("parity OK")), "<missing>"
+    )
+    metadata = {
+        "run_id": context.run_id,
+        "asset_key": "parity_gate",
+        "start_time": started.isoformat(),
+        "end_time": ended.isoformat(),
+        "command": command_display,
+        "exit_code": exit_code,
+        "duration_seconds": duration_seconds,
+        "kpi_summary": checks["KPI"],
+        "kpi_passed": f"{sum(1 for r in checks['KPI'].values() if r['verdict'] == 'PASS')}/6",
+        "count_summary": checks["COUNT"],
+        "counts_passed": f"{sum(1 for r in checks['COUNT'].values() if r['verdict'] == 'PASS')}/5",
+        "orphan_checks": checks["ORPHAN"],
+        "duplicate_pk_checks": checks["DUPPK"],
+        "parity_ok_line": parity_ok_line,
+        "report_path": PARITY_REPORT_DOC,
+        "cloud_kpis_path": str(CLOUD_KPIS_CSV.relative_to(REPO_ROOT)),
+        "evidence_path": str(log_path.relative_to(REPO_ROOT)),
+        "log_path": str(log_path),
+    }
+    context.add_asset_metadata(metadata)
+
+    result = {
+        "asset": "parity_gate",
+        "run_id": context.run_id,
+        "result": "pass",
+        "exit_code": exit_code,
+        "kpi_passed": metadata["kpi_passed"],
+        "counts_passed": metadata["counts_passed"],
+        "orphan_checks": len(checks["ORPHAN"]),
+        "duplicate_pk_checks": len(checks["DUPPK"]),
+        "report_path": PARITY_REPORT_DOC,
+        "log_path": str(log_path),
+    }
+    context.log.info(
+        f"parity_gate: exit_code=0 kpi_passed={metadata['kpi_passed']} "
+        f"counts_passed={metadata['counts_passed']} "
+        f"orphans={len(checks['ORPHAN'])} duplicate_pks={len(checks['DUPPK'])} "
+        f"report={PARITY_REPORT_DOC}"
+    )
+    return result
 
 
 @asset(
