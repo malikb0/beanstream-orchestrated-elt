@@ -16,8 +16,8 @@
 | Tests | Parity gate PASS: 6/6 KPIs, 5/5 counts, 0 orphans (4 checks), 0 duplicate PKs (5 checks); hard stop proven (deliberate mismatch → exit 1); dbt checks 95/95; `make check` marts at 688 rows |
 | CI | No workflow; no green run |
 | Screenshots | Five real captures (4 contract + 1 supplementary); provenance and redaction recorded in `screenshots/README.md` |
-| Publication | Not published — no remote yet; case study written; screenshots captured |
-| Next action | Task 9 remainder: create the public repo, push `main`, verify the URL resolves, then promote the evidence-ledger row |
+| Publication | **Published** — [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt) (2026-12-11) |
+| Next action | Close the CV sync (evidence-ledger promotion, tracker, catalog, log iteration 3); then pick the next project from the catalog |
 
 ## ✅ Implemented
 
@@ -83,7 +83,7 @@ The pending table is the project's future tense. Tasks 1–8 have turned the des
 - **Task 5** put the marts in the cloud: `bq_load` loads five typed tables into `beanstream_marts`. **Done.**
 - **Task 6** made the hard stop real: six KPIs, five counts, four orphan checks, and five duplicate-key checks all agree — **6/6, 5/5, 0, 0** — and a deliberate mismatch still fails the gate. **Done.**
 - **Tasks 7–8** made it operable: retries with a recorded failure drill prove a failed station stops the line, and a timezoned schedule (stopped by default) plus a local dry-run notifier complete the runbook story. **Done.**
-- **Task 9** makes it public: the case study is written and the screenshots are captured; a repository URL that resolves remains. **In progress — publication only.**
+- **Task 9** makes it public: **done — published 2026-12-11** at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt).
 
 The honest label is **build complete — publication pending**. Every station is real and measured, but no screenshot, case study, or public URL exists yet. A gate closes only when a command output — not a plan — proves it.
 
@@ -96,7 +96,7 @@ The honest label is **build complete — publication pending**. Every station is
 
 ## 🔜 Next action
 
-**Owner: you.** The Task 9 captures and case study are done and verified. The remaining publication step, per the Task 9 card in [TASKS.md](TASKS.md): create the public repository `beanstream-orchestrated-elt`, add it as the remote, push `main`, and verify the URL resolves (HTTP 200). Then promote the evidence-ledger row and record the publication in the CV tracker. An optional sanity run first, from the project root:
+**P04 is published.** The public repo is live at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt) (verified HTTP 200, 2026-12-11); `main` is pushed and tracks `origin`. The build ladder is complete — do not add new stations. Remaining housekeeping is on the CV side: promote the evidence-ledger row, mark the tracker and catalog Published, and append orchestration-log iteration 3. A sanity run, if ever needed, from the project root:
 
 ```bash
 cd ~/projects/beanstream-orchestrated-elt
@@ -138,3 +138,4 @@ Expected: the P02 container and marts checks `PASS`, and the marts line reads `4
 | 2026-12-11 | Tasks 5–8 complete; **build complete**. `bq_load` wired with five typed schemas (commit `f84ed68`): `dim_date.month_start` typed `DATE`, money `NUMERIC`, dataset `beanstream_marts`, `docs/load-log.md` recorded. `parity_gate` wired (commit `e2c29e5`): **PASS 6/6 KPIs, 5/5 counts, 0 orphans (4 checks), 0 duplicate PKs (5 checks)**; a deliberate mismatch made it exit 1, so the hard stop is proven; `docs/parity-report.md` recorded. Retries + failure drill (commit `35e619a`): `RetryPolicy(max_retries=2, delay=30)` on the first three stations, none on the gate; `P04_FAIL_STAGE` injection; four drills recorded in `docs/failure-drills.md` and `data/runs/failure_drills/`. Schedule + notifier + runbook (commit `d1a4c0f`): `beanstream_daily` 06:00 Asia/Karachi stopped by default; local dry-run notifier; `docs/runbook.md` covers normal/failure/retry/recovery/expiry/pause-resume. A full five-asset chain run materialized all assets succeeded on first attempt with `parity_result: passed`. Remaining: Task 9 — screenshots, `CASE-STUDY.md`, public repo. |
 | 2026-12-11 | Task 9 in progress: `CASE-STUDY.md` written (full arc: manual chain → orchestration → failure drill → parity gate → runbook → next; Mermaid lint verified; screenshots referenced as planned captures only). Linked from the docs hub, guide, data docs, README, and this file. Fixed stale scaffold-era wording in `docs/README.md` and `docs/guide.md`; added a post-Task-8 correction note to `docs/failure-drills.md` (the `notify` failure hook is wired; the original Task 7 sentence is kept as the historical record). Screenshots are being captured against a fresh persisted-history chain run. |
 | 2026-12-11 | Task 9 evidence captured and integrated: three persisted Dagster runs — RUN A `07968490` (full chain SUCCESS, parity PASS, 688 rows), RUN B `340349f8` (injected `bq_load` failure, 3 attempts, RUN_FAILURE, no downstream), RUN C `ea88666e` (recovery SUCCESS). Five real screenshots committed with provenance and redaction notes (`screenshots/README.md`); embeds and run-id citations added to `CASE-STUDY.md` and README. Remaining Task 9 step: public repo + push + URL verification. |
+| 2026-12-11 | **Published.** Public repo created and pushed: [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt) — HTTP 200 verified, description and topics set, `main` tracks `origin`. Task 9 complete: case study, five verified screenshots, and the full evidence chain are public. Remaining: CV-side sync (evidence-ledger promotion, tracker, catalog, orchestration-log iteration 3). |

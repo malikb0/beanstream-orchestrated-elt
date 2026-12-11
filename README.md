@@ -6,7 +6,7 @@ Schedule and observe the tested BeanStream chain — `dbt build → export marts
 [![dbt](https://img.shields.io/badge/dbt-1.12.6-FF694A)](https://www.getdbt.com/)
 [![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1)](https://www.postgresql.org/)
 [![BigQuery Sandbox](https://img.shields.io/badge/BigQuery-Sandbox-4285F4)](https://cloud.google.com/bigquery/docs/sandbox)
-[![status build-complete](https://img.shields.io/badge/status-build--complete-brightgreen)](#status)
+[![status published](https://img.shields.io/badge/status-published-brightgreen)](#status)
 [![licence MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
 > **Original work.** An independent Dagster orchestration learning project over the synthetic BeanStream retailer (2024, seed 42). It builds on the published [P02 dbt project](https://github.com/malikb0/beanstream-dbt) and the [P03 cloud warehouse lift](https://github.com/malikb0/beanstream-cloud-warehouse). No client data, employer code, or vendor affiliation.
@@ -182,7 +182,7 @@ make check                                   # re-run the health check
 
 Then open [TASKS.md](TASKS.md) for Task 9 (screenshots, case study, publication). For setup, recovery, and troubleshooting, use [docs/guide.md](docs/guide.md).
 
-**Honest note:** all five stations are wired and verified end-to-end. `dagster dev -w workspace.yaml` loads a real code location with the five-asset graph (Task 2); `dbt_build` materializes P02's tested build (Task 3, 95/95); `export_marts` writes the five CSVs and checksum manifest (Task 4, 688 rows); `bq_load` loads five typed tables into BigQuery `beanstream_marts` (Task 5); `parity_gate` compares cloud against local marts and passed 6/6 KPIs and 5/5 counts (Task 6); retries and failure drills are recorded (Task 7); and the schedule, dry-run notifier, and runbook complete the operable story (Task 8). The case study is written ([CASE-STUDY.md](CASE-STUDY.md)) and the screenshots are captured ([screenshots/README.md](screenshots/README.md)); what remains of Task 9 is the public repo.
+**Honest note:** all five stations are wired and verified end-to-end. `dagster dev -w workspace.yaml` loads a real code location with the five-asset graph (Task 2); `dbt_build` materializes P02's tested build (Task 3, 95/95); `export_marts` writes the five CSVs and checksum manifest (Task 4, 688 rows); `bq_load` loads five typed tables into BigQuery `beanstream_marts` (Task 5); `parity_gate` compares cloud against local marts and passed 6/6 KPIs and 5/5 counts (Task 6); retries and failure drills are recorded (Task 7); and the schedule, dry-run notifier, and runbook complete the operable story (Task 8). The case study is written ([CASE-STUDY.md](CASE-STUDY.md)), the screenshots are captured ([screenshots/README.md](screenshots/README.md)), and Task 9 is complete — the repo is public at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt).
 
 <a id="contract"></a>
 ## 🎯 Result or contract
@@ -210,7 +210,7 @@ The inherited reconciliation targets are **revenue 7,261.50**, **99 orders**, **
 - The run contract (Task 1), the five-asset Dagster skeleton (Task 2, commit `4b61685`), `dbt_build` (Task 3, `c79131b`), `export_marts` (Task 4, `c59bf4f`), `bq_load` with typed schemas (Task 5, `f84ed68`), `parity_gate` (Task 6, `e2c29e5`), retries and failure drills (Task 7, `35e619a`), and the schedule, notifier, and runbook (Task 8, `d1a4c0f`) all exist.
 - A full-chain Dagster run materialized all five assets succeeded on first attempt; the parity gate returned **PASS — 6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate PKs**, and the notifier wrote a dry-run record. The 688 rows and 95 checks are inherited P02 facts that the chain reproduces inside Dagster.
 - A deliberate parity mismatch made the gate exit 1, so the hard stop is proven, not assumed.
-- Task 9 is **in progress**: the case study is written and the screenshots are captured (five real captures, provenance recorded); only the public repo remains. No public URL exists yet.
+- Task 9 is **complete**: the case study is written, five real screenshots are captured with provenance, and the repo is public at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt) (2026-12-11).
 
 ### Captured evidence
 
@@ -308,7 +308,7 @@ Read the columns, keys, relationships, sample rows, and KPI rules in [docs/data-
 | Schedule and notification | `done` — Task 8 accepted, stopped-by-default schedule + dry-run notifier | Task 8 accepted | README + `docs/runbook.md` |
 | Screenshots | `done` — five real captures on 2026-12-11, provenance recorded | Build verified | `screenshots/` + README |
 | Case study | `done` — written 2026-12-11; screenshot embeds arrive with the captures | Build + screenshots | `CASE-STUDY.md` |
-| Public repo URL | `pending` | Task 9 accepted | README + STATUS + evidence ledger |
+| Public repo URL | `done` — [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt) (2026-12-11) | Task 9 accepted | README + STATUS + evidence ledger |
 | CI run | `pending` | A workflow actually passes | README badge + STATUS |
 
 <a id="documentation-map"></a>
