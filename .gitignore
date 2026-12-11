@@ -21,6 +21,7 @@ logs/
 data/export/*.csv
 data/export/manifest.json
 data/parity/*.csv
+data/parity/*.json
 data/runs/*
 data/notifications/*
 

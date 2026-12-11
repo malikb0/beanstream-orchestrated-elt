@@ -50,7 +50,13 @@ class BigQueryResource(ConfigurableResource):
 
 
 class NotifierResource(ConfigurableResource):
-    """Config contract for the local dry-run notifier (Task 8 fills behaviour)."""
+    """Config contract for the local dry-run notifier (Task 8).
+
+    Only ``local`` mode exists: the notify asset writes ONE record under
+    ``output_dir`` (repo-relative) and never calls an external channel.
+    No email, Slack, webhook, token, or project ID is required, read, or
+    stored; the asset raises on any other mode.
+    """
 
     mode: str = "local"
     output_dir: str = "data/notifications"

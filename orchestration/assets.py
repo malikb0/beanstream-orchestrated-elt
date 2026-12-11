@@ -38,8 +38,15 @@ write, so a deliberate failure drill cannot leave a partial table,
 half-written manifest, or stray notification behind. The hook and a real
 drill are documented in docs/failure-drills.md.
 
-The remaining asset (``notify``) is still a Task 2 skeleton: it logs and
-returns without running any command. Real behaviour arrives in Task 8.
+Task 8: on success ``parity_gate`` also drops a machine-readable result
+JSON under data/parity/ (gitignored) so the chain has exactly one
+go/no-go decision whose outcome is handed downstream. ``notify`` replaces
+the Task 2 skeleton: it runs only after parity_gate succeeds, reads that
+result (counts, six-KPI summary, parity verdict) instead of recomputing
+anything, and writes ONE local dry-run record to data/notifications/
+(run_<run_id>.json, gitignored). A write failure fails notify (one
+retry) and never changes the parity result. No external notification
+channel and no credential exists anywhere in this repository.
 """
 
 import csv
@@ -67,9 +74,22 @@ LOAD_MARTS_SCRIPT = REPO_ROOT / "scripts" / "load_marts.sh"
 BQ_LOAD_RUN_LOG_DIR = REPO_ROOT / "data" / "runs" / "bq_load"
 PARITY_GATE_SCRIPT = REPO_ROOT / "scripts" / "parity_gate.sh"
 PARITY_RUN_LOG_DIR = REPO_ROOT / "data" / "runs" / "parity_gate"
+PARITY_RESULT_DIR = REPO_ROOT / "data" / "parity"
 CLOUD_KPIS_CSV = REPO_ROOT / "data" / "parity" / "cloud_kpis.csv"
 PARITY_REPORT_DOC = "docs/parity-report.md"
 CONTRACT_DOC = "docs/run-contract.md"
+# The five chain assets in execution order (docs/run-contract.md).
+ASSET_KEYS = ("dbt_build", "export_marts", "bq_load", "parity_gate", "notify")
+
+
+def parity_result_path(run_id: str) -> Path:
+    """Machine-readable parity_gate outcome for one run (gitignored).
+
+    parity_gate writes this on success; notify reads it so the
+    notification reports the gate's actual decision instead of
+    recomputing anything.
+    """
+    return PARITY_RESULT_DIR / f"{run_id}.json"
 # Cloud-side row-count contract for the five loaded tables (Task 5 gate).
 EXPECTED_BQ_COUNTS = {
     "dim_customer": 40,
@@ -82,8 +102,9 @@ EXPECTED_BQ_COUNTS = {
 # Task 7 failure-injection hook (documented in docs/failure-drills.md):
 # setting P04_FAIL_STAGE to one of these stage names makes that asset
 # raise a clear injected-failure error at the very top of its body,
-# BEFORE any external command or write. "notify" is a valid future
-# value; notify is still a Task 2 skeleton and wires no hook yet (Task 8).
+# BEFORE any external command or write. "notify" became a valid value in
+# Task 8: the injection raises before the record write, so a failed
+# notify drill leaves no stray notification behind.
 FAIL_STAGE_ENV_VAR = "P04_FAIL_STAGE"
 FAIL_STAGE_VALUES = ("dbt_build", "export_marts", "bq_load", "notify")
 
@@ -669,6 +690,9 @@ def parity_gate(context, bigquery: BigQueryResource) -> dict:
     exits non-zero, or a zero exit did not carry the full 6+5+4+5 check
     set - a mismatch or a skipped check fails the run, and the gate is
     never retried, because retrying a wrong number only reproduces it.
+    Task 8: on success the gate also writes a machine-readable result
+    JSON to data/parity/<run_id>.json (gitignored) so notify can report
+    the gate's actual outcome instead of recomputing it.
     """
     project_env_var = bigquery.project_env_var
     bq_project = os.environ.get(project_env_var, "").strip()
@@ -786,6 +810,41 @@ def parity_gate(context, bigquery: BigQueryResource) -> dict:
     }
     context.add_asset_metadata(metadata)
 
+    # Task 8: hand the gate's actual outcome to notify as a machine-readable
+    # result file (gitignored), so the chain has exactly one go/no-go
+    # decision and the notification reports it instead of recomputing it.
+    # A failure to write the handoff fails the gate: notify would otherwise
+    # fail downstream with a less precise error.
+    PARITY_RESULT_DIR.mkdir(parents=True, exist_ok=True)
+    result_path = parity_result_path(context.run_id)
+    parity_handoff = {
+        "asset": "parity_gate",
+        "run_id": context.run_id,
+        "result": "pass",
+        "exit_code": exit_code,
+        "start_time": started.isoformat(),
+        "end_time": ended.isoformat(),
+        "duration_seconds": duration_seconds,
+        "parity_ok_line": parity_ok_line,
+        "kpi_passed": metadata["kpi_passed"],
+        "counts_passed": metadata["counts_passed"],
+        "counts": {table: int(checks["COUNT"][table]["cloud"]) for table in sorted(checks["COUNT"])},
+        "kpi_summary": checks["KPI"],
+        "orphan_check_count": len(checks["ORPHAN"]),
+        "duplicate_pk_check_count": len(checks["DUPPK"]),
+        "report_path": PARITY_REPORT_DOC,
+    }
+    try:
+        result_path.write_text(
+            json.dumps(parity_handoff, indent=2) + "\n", encoding="utf-8"
+        )
+    except OSError as exc:
+        raise RuntimeError(
+            f"parity_gate: all checks passed but the machine-readable result file could "
+            f"not be written to {result_path}: {exc}. notify reads this file, so the "
+            f"chain handoff is broken. Log: {log_path}"
+        ) from exc
+
     result = {
         "asset": "parity_gate",
         "run_id": context.run_id,
@@ -797,6 +856,7 @@ def parity_gate(context, bigquery: BigQueryResource) -> dict:
         "duplicate_pk_checks": len(checks["DUPPK"]),
         "report_path": PARITY_REPORT_DOC,
         "log_path": str(log_path),
+        "result_path": str(result_path.relative_to(REPO_ROOT)),
     }
     context.log.info(
         f"parity_gate: exit_code=0 kpi_passed={metadata['kpi_passed']} "
@@ -810,6 +870,7 @@ def parity_gate(context, bigquery: BigQueryResource) -> dict:
 @asset(
     deps=[parity_gate],
     group_name="ops",
+    retry_policy=RetryPolicy(max_retries=1, delay=5),
     metadata={
         "owner": "P04 pipeline owner (portfolio)",
         "predecessor": "parity_gate",
@@ -818,6 +879,158 @@ def parity_gate(context, bigquery: BigQueryResource) -> dict:
     },
 )
 def notify(context, notifier: NotifierResource) -> dict:
-    """Skeleton only: write the local dry-run notification record (Task 8)."""
-    context.log.info("notify: not implemented in Task 2 - skeleton; no command is run")
-    return {"asset": "notify", "implemented": False, "mode": notifier.mode}
+    """Write ONE local dry-run record for a successful run (Task 8).
+
+    Runs only after parity_gate succeeds, so a parity or load failure
+    stops the chain and no notification is ever written for a run that
+    did not earn one. It reads the run context and the parity gate's
+    recorded outcome (data/parity/<run_id>.json: counts, six-KPI
+    summary, verdict) instead of recomputing anything - the chain has
+    exactly one go/no-go decision - and writes a single record to
+    data/notifications/run_<run_id>.json containing the run ID, asset
+    keys, start/end times, overall status, the five counts, the six-KPI
+    summary, and the parity result, marked ``dry-run``. No external
+    channel exists: no email, Slack, webhook, token, or project ID is
+    read, stored, or sent. A write failure fails notify (one retry per
+    the run contract) and never changes the parity result. The
+    P04_FAIL_STAGE hook can inject a failure here before the write.
+    """
+    _raise_injected_failure_if_requested(context, "notify")
+
+    if notifier.mode != "local":
+        raise RuntimeError(
+            f"notify: only 'local' mode is supported (got {notifier.mode!r}); no external "
+            "notification channel (email, Slack, webhook) is configured in this repository."
+        )
+
+    started = datetime.now(timezone.utc)
+    context.log.info("notify: composing the local dry-run record")
+
+    # The parity gate's recorded outcome is the single source of truth for
+    # this record. notify runs only after parity_gate succeeds, so a
+    # missing or non-pass result means the handoff is broken - fail loudly
+    # rather than notify about a run that did not pass the gate.
+    result_path = parity_result_path(context.run_id)
+    try:
+        parity = json.loads(result_path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise RuntimeError(
+            f"notify: parity result file {result_path} not found for run {context.run_id}. "
+            "notify runs only after parity_gate succeeds; a missing result file means the "
+            "gate did not record an outcome for this run."
+        ) from exc
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(
+            f"notify: parity result file {result_path} is unreadable or malformed: {exc}"
+        ) from exc
+
+    if parity.get("result") != "pass":
+        raise RuntimeError(
+            f"notify: parity result for run {context.run_id} is not a pass "
+            f"({parity.get('result')!r}); a notification may only report a run that "
+            "passed the parity gate."
+        )
+
+    kpi_summary = {
+        name: {"target": entry["target"], "actual": entry["cloud"], "verdict": entry["verdict"]}
+        for name, entry in parity["kpi_summary"].items()
+    }
+
+    ended = datetime.now(timezone.utc)
+    # notify only ever runs after the whole chain succeeded, so every
+    # upstream entry is a real success; attempt counts come from the run's
+    # event log rather than being assumed. If the event log cannot be read,
+    # attempt_count is recorded as null instead of failing the notification.
+    step_stats: dict = {}
+    try:
+        for step_stat in context.instance.event_log_storage.get_step_stats_for_run(
+            context.run_id
+        ):
+            step_stats[step_stat.step_key] = step_stat
+    except Exception as exc:  # best-effort metadata only; never blocks the record
+        context.log.warning(f"notify: could not read step stats from the event log: {exc}")
+    asset_summary = [
+        {
+            "key": key,
+            "status": "succeeded",
+            "attempt_count": getattr(step_stats.get(key), "attempts", None),
+        }
+        for key in ASSET_KEYS
+    ]
+
+    record = {
+        "mode": "dry-run",
+        "run_id": context.run_id,
+        "job_name": context.job_name,
+        # The run contract's status enum (success, retry_exhausted,
+        # parity_mismatch) collapses to "success" here by construction:
+        # a failed or mismatched run never reaches notify.
+        "status": "success",
+        "asset_keys": list(ASSET_KEYS),
+        "asset_summary": asset_summary,
+        "start_time": started.isoformat(),
+        "end_time": ended.isoformat(),
+        "counts": parity["counts"],
+        "kpi_summary": kpi_summary,
+        "parity_result": "passed",
+        "parity_ok_line": parity.get("parity_ok_line"),
+        "parity_gate": {
+            "start_time": parity.get("start_time"),
+            "end_time": parity.get("end_time"),
+            "kpi_passed": parity.get("kpi_passed"),
+            "counts_passed": parity.get("counts_passed"),
+            "orphan_checks": parity.get("orphan_check_count"),
+            "duplicate_pk_checks": parity.get("duplicate_pk_check_count"),
+            "report_path": parity.get("report_path"),
+        },
+        "note": (
+            "Local dry-run record: no email, Slack, webhook, or other external channel "
+            "is configured and no credential is stored. The parity gate is the single "
+            "go/no-go decision for the chain; this record reports its outcome rather "
+            "than recomputing it."
+        ),
+    }
+
+    output_dir = Path(notifier.output_dir)
+    if not output_dir.is_absolute():
+        output_dir = REPO_ROOT / output_dir
+    record_path = output_dir / f"run_{context.run_id}.json"
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        record_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        raise RuntimeError(
+            f"notify: failed to write the local dry-run record to {record_path}: {exc}. "
+            "The parity result is unchanged; only the notification record write failed."
+        ) from exc
+
+    relative_record_path = str(record_path.relative_to(REPO_ROOT))
+    metadata = {
+        "run_id": context.run_id,
+        "asset_key": "notify",
+        "start_time": started.isoformat(),
+        "end_time": ended.isoformat(),
+        "exit_code": None,  # non-command asset (run contract: exit_code is null for notify)
+        "mode": "dry-run",
+        "parity_result": "passed",
+        "counts": record["counts"],
+        "kpi_passed": parity.get("kpi_passed"),
+        "counts_passed": parity.get("counts_passed"),
+        "record_path": relative_record_path,
+        "evidence_path": relative_record_path,
+    }
+    context.add_asset_metadata(metadata)
+
+    result = {
+        "asset": "notify",
+        "run_id": context.run_id,
+        "result": "pass",
+        "mode": "dry-run",
+        "record_path": relative_record_path,
+        "parity_result": "passed",
+    }
+    context.log.info(
+        f"notify: wrote local dry-run record {relative_record_path} for run {context.run_id} "
+        f"(counts={record['counts']}, parity_result=passed, mode=dry-run)"
+    )
+    return result

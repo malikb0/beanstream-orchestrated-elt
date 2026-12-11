@@ -1,7 +1,8 @@
 """Dagster code location for the BeanStream orchestrated ELT pipeline.
 
-Registers the five Task 2 assets, the asset job, and the resource config
-contracts; the schedule list stays empty until Task 8.
+Registers the five assets, the full-chain asset job, the daily schedule
+(stopped by default; Task 8), and the resource config contracts
+including the local dry-run notifier.
 """
 
 from dagster import Definitions
