@@ -4,11 +4,20 @@ Task 3: ``dbt_build`` runs the tested P02 ``dbt build`` command through
 scripts/dbt_build.sh as a subprocess, streams its output to the Dagster
 log and to a per-run file under data/runs/dbt_build/, records run
 metadata (command, exit code, duration, check counts, log path), and
-fails the run on a non-zero dbt exit. The remaining four assets are
-still Task 2 skeletons: they log and return without running any command.
-Real behaviour arrives in Tasks 4-8.
+fails the run on a non-zero dbt exit.
+
+Task 4: ``export_marts`` runs scripts/export_marts.sh the same way. The
+script exports the five P02 marts to data/export/*.csv plus
+data/export/manifest.json; the asset streams the output to its log,
+parses the manifest on success, and records the export summary (time,
+per-table rows, total bytes, row total, manifest path) as metadata.
+
+The remaining three assets are still Task 2 skeletons: they log and
+return without running any command. Real behaviour arrives in Tasks
+5-8.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -23,6 +32,10 @@ from .resources import BigQueryResource, NotifierResource, P02DbtResource
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DBT_BUILD_SCRIPT = REPO_ROOT / "scripts" / "dbt_build.sh"
 RUN_LOG_DIR = REPO_ROOT / "data" / "runs" / "dbt_build"
+EXPORT_MARTS_SCRIPT = REPO_ROOT / "scripts" / "export_marts.sh"
+EXPORT_DIR = REPO_ROOT / "data" / "export"
+EXPORT_MANIFEST = EXPORT_DIR / "manifest.json"
+EXPORT_RUN_LOG_DIR = REPO_ROOT / "data" / "runs" / "export_marts"
 CONTRACT_DOC = "docs/run-contract.md"
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")
@@ -197,9 +210,136 @@ def dbt_build(context, p02: P02DbtResource) -> dict:
     },
 )
 def export_marts(context) -> dict:
-    """Skeleton only: export the five marts to CSV (Task 4)."""
-    context.log.info("export_marts: not implemented in Task 2 - skeleton; no command is run")
-    return {"asset": "export_marts", "implemented": False}
+    """Run scripts/export_marts.sh: five P02 marts to CSV plus manifest.
+
+    Streams the command output to the Dagster log and to a per-run file
+    under data/runs/export_marts/, then parses data/export/manifest.json
+    and records the export summary (export time, per-table rows, total
+    bytes, row total, manifest path) as metadata. Raises on a non-zero
+    export exit - or on a manifest that disagrees with the 688-row
+    contract - so the run fails instead of passing bad parts to bq_load.
+    No BigQuery, load, or parity call happens here.
+    """
+    if not EXPORT_MARTS_SCRIPT.is_file():
+        raise RuntimeError(f"export_marts wrapper script not found: {EXPORT_MARTS_SCRIPT}")
+
+    script_rel = "scripts/export_marts.sh"
+    command = ["bash", script_rel]
+    command_display = f"bash {script_rel}"
+    env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
+    cwd = REPO_ROOT
+
+    EXPORT_RUN_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = EXPORT_RUN_LOG_DIR / f"{context.run_id}.log"
+
+    started = datetime.now(timezone.utc)
+    t0 = time.monotonic()
+    context.log.info(f"export_marts: running {command_display} (cwd: {cwd})")
+
+    proc = subprocess.Popen(
+        command,
+        cwd=str(cwd),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines: list[str] = []
+    header = (
+        f"command: {command_display}\n"
+        f"cwd: {cwd}\n"
+        f"run_id: {context.run_id}\n"
+        f"started: {started.isoformat()}\n"
+        + "-" * 72
+        + "\n"
+    )
+    with log_path.open("w", encoding="utf-8") as log_file:
+        log_file.write(header)
+        if proc.stdout is None:  # pragma: no cover - Popen guarantees a pipe here
+            raise RuntimeError("export_marts: failed to capture export output (no stdout pipe)")
+        for line in proc.stdout:
+            line = line.rstrip("\n")
+            lines.append(line)
+            log_file.write(line + "\n")
+            context.log.info(line)
+        exit_code = proc.wait()
+    duration_seconds = round(time.monotonic() - t0, 3)
+    ended = datetime.now(timezone.utc)
+
+    if exit_code != 0:
+        tail = "\n".join(lines[-10:]) or "<no output>"
+        context.log.error(
+            f"export_marts failed: command `{command_display}` exited with code {exit_code}; "
+            f"see log {log_path}"
+        )
+        raise RuntimeError(
+            f"export_marts failed: command `{command_display}` exited with code {exit_code}. "
+            f"Full output: {log_path}. Last lines:\n{tail}"
+        )
+
+    # Export command succeeded; the manifest is the handoff contract, so a
+    # missing or malformed manifest fails the asset rather than passing.
+    try:
+        manifest = json.loads(EXPORT_MANIFEST.read_text(encoding="utf-8"))
+        tables = manifest["tables"]
+        per_table_rows = {name: entry["rows"] for name, entry in sorted(tables.items())}
+        total_rows = sum(entry["rows"] for entry in tables.values())
+        total_bytes = sum(entry["bytes"] for entry in tables.values())
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError(
+            f"export_marts: command exited 0 but the manifest at {EXPORT_MANIFEST} "
+            f"is unreadable or malformed: {exc}. Log: {log_path}"
+        ) from exc
+
+    if len(tables) != 5 or total_rows != 688:
+        raise RuntimeError(
+            f"export_marts: manifest contract violated: {len(tables)} tables and "
+            f"{total_rows} rows (expected 5 tables, 688 rows). Manifest: {EXPORT_MANIFEST}. "
+            f"Log: {log_path}"
+        )
+
+    export_ok_line = next(
+        (line for line in reversed(lines) if line.startswith("export OK")), "<missing>"
+    )
+    metadata = {
+        "run_id": context.run_id,
+        "asset_key": "export_marts",
+        "start_time": started.isoformat(),
+        "end_time": ended.isoformat(),
+        "command": command_display,
+        "exit_code": exit_code,
+        "duration_seconds": duration_seconds,
+        "source": manifest.get("source"),
+        "exported_at_utc": manifest.get("exported_at_utc"),
+        "tables_exported": len(tables),
+        "rows_per_table": per_table_rows,
+        "rows_total": total_rows,
+        "bytes_total": total_bytes,
+        "manifest_path": str(EXPORT_MANIFEST.relative_to(REPO_ROOT)),
+        "export_ok_line": export_ok_line,
+        "evidence_path": str(log_path.relative_to(REPO_ROOT)),
+        "log_path": str(log_path),
+    }
+    context.add_asset_metadata(metadata)
+
+    result = {
+        "asset": "export_marts",
+        "run_id": context.run_id,
+        "result": "pass",
+        "exit_code": exit_code,
+        "tables_exported": len(tables),
+        "rows_total": total_rows,
+        "bytes_total": total_bytes,
+        "manifest_path": metadata["manifest_path"],
+        "log_path": str(log_path),
+    }
+    context.log.info(
+        f"export_marts: exit_code=0 rows_total={total_rows} tables={len(tables)} "
+        f"bytes_total={total_bytes} manifest={metadata['manifest_path']}"
+    )
+    return result
 
 
 @asset(
