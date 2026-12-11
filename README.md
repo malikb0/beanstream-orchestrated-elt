@@ -1,6 +1,6 @@
 # BeanStream Orchestrated ELT
 
-Schedule and observe the tested BeanStream chain — `dbt build → export marts → BigQuery load → parity gate → notify` — in a local Dagster instance, with retries, run history, a hard parity gate, and a runbook. This repository is **in build**: the run contract and task ladder are ready, the first station (`dbt_build`) is wired and verified, and the owner builds the remaining stations.
+Schedule and observe the tested BeanStream chain — `dbt build → export marts → BigQuery load → parity gate → notify` — in a local Dagster instance, with retries, run history, a hard parity gate, and a runbook. This repository is **in build**: the run contract and task ladder are ready, the first two stations (`dbt_build`, `export_marts`) are wired and verified, and the owner builds the remaining stations.
 
 [![Dagster](https://img.shields.io/badge/Dagster-local-654FF0)](https://dagster.io/)
 [![dbt](https://img.shields.io/badge/dbt-1.12.6-FF694A)](https://www.getdbt.com/)
@@ -64,7 +64,7 @@ The chain is intentionally linear: a later asset never runs on a failed earlier 
 <a id="run"></a>
 ## 🎬 A run, start to finish
 
-At scaffold time this was the intended walkthrough, not a recorded run. The first station (`dbt_build`) has since been exercised inside Dagster (Task 3); stations 2–5 below remain intended behaviour. One trigger starts a single line, and each station depends on the one before it.
+At scaffold time this was the intended walkthrough, not a recorded run. The first two stations (`dbt_build`, Task 3; `export_marts`, Task 4) have since been exercised inside Dagster; stations 3–5 below remain intended behaviour. One trigger starts a single line, and each station depends on the one before it.
 
 | # | Station | What it does | What the owner sees | If it fails |
 |---|---|---|---|---|
@@ -180,19 +180,19 @@ cd ~/projects/beanstream-orchestrated-elt
 make check                                   # re-run the health check
 ```
 
-Then open [TASKS.md](TASKS.md) for Task 4. For setup, recovery, and troubleshooting, use [docs/guide.md](docs/guide.md).
+Then open [TASKS.md](TASKS.md) for Task 5. For setup, recovery, and troubleshooting, use [docs/guide.md](docs/guide.md).
 
-**Honest note:** only the first station is wired. `dagster dev -w workspace.yaml` loads a real code location with the five-asset graph (Task 2), and `dbt_build` materializes P02's tested build (Task 3). The export, load, parity, and notifier scripts do not exist until Tasks 4–8; those four assets are non-executing skeletons. That is the build ladder, not a bug.
+**Honest note:** the first two stations are wired. `dagster dev -w workspace.yaml` loads a real code location with the five-asset graph (Task 2), `dbt_build` materializes P02's tested build (Task 3), and `export_marts` writes the five CSVs and checksum manifest (Task 4). The load, parity, and notifier scripts do not exist until Tasks 5–8; those three assets are non-executing skeletons. That is the build ladder, not a bug.
 
 <a id="contract"></a>
 ## 🎯 Result or contract
 
-This is now a mixed table: `dbt_build` is a measured result; everything else is still a contract that has not run in P04.
+This is now a mixed table: `dbt_build` and `export_marts` are measured results; everything else is still a contract that has not run in P04.
 
 | Stage | Contract | Status |
 |---|---|---|
 | `dbt_build` | P02 `dbt build` exits 0 and records **95/95** checks with `ERROR=0` | `verified` — materializes 95/95, ERROR=0 in Dagster (Task 3) |
-| `export_marts` | Five CSVs plus `manifest.json`, **688 rows**, exact headers, PK order, ISO dates, lowercase booleans, 2-decimal money | `scaffolded` — asset not implemented |
+| `export_marts` | Five CSVs plus `manifest.json`, **688 rows**, exact headers, PK order, ISO dates, lowercase booleans, 2-decimal money | `verified` — validator prints `manifest OK: 5 tables, 688 rows` (Task 4) |
 | `bq_load` | Dataset `beanstream_marts` in `US`, five typed tables at **40 / 12 / 4 / 362 / 270** | `scaffolded` — asset not implemented |
 | `parity_gate` | **6/6** KPIs, **5/5** counts, four orphan checks at **0**, five duplicate-PK checks at **0**; fails the run on mismatch | `scaffolded` — asset not implemented |
 | `notify` | Local dry-run record with run ID, status, and parity summary; no real credentials | `scaffolded` — asset not implemented |
@@ -205,12 +205,12 @@ The inherited reconciliation targets are **revenue 7,261.50**, **99 orders**, **
 <a id="status"></a>
 ## ✅ Status
 
-**In build. Tasks 1–3 complete. `dbt_build` verified. Stations 2–5 pending. Publication not started.** The authoritative state file is [STATUS.md](STATUS.md).
+**In build. Tasks 1–4 complete. `dbt_build` and `export_marts` verified. Stations 3–5 pending. Publication not started.** The authoritative state file is [STATUS.md](STATUS.md).
 
-- The run contract (`docs/run-contract.md`, Task 1), the five-asset Dagster skeleton (`orchestration/` + `workspace.yaml`, Task 2, commit `4b61685`), and the wired `dbt_build` asset (Task 3, commit `c79131b`) exist.
-- A real Dagster materialization of `dbt_build` records checks **95/95**, `ERROR=0`, exit_code=0; the 688 rows and 95 checks are inherited P02 facts that `dbt_build` now reproduces inside Dagster.
-- The `export_marts`, `bq_load`, `parity_gate`, and `notify` assets are still skeletons. No export, BigQuery load, parity result, schedule, notifier, screenshot, or public URL exists.
-- The next action is **Task 4**: implement the `export_marts` asset after proving the local stack with `make check`.
+- The run contract (`docs/run-contract.md`, Task 1), the five-asset Dagster skeleton (`orchestration/` + `workspace.yaml`, Task 2, commit `4b61685`), the wired `dbt_build` asset (Task 3, commit `c79131b`), and the wired `export_marts` asset (Task 4, commit `c59bf4f`) exist.
+- A real Dagster materialization of `dbt_build` records checks **95/95**, `ERROR=0`, exit_code=0; `export_marts` writes five CSVs and `manifest.json` at **688 rows** (bytes_total=39838), and the task card's unmodified validator prints `manifest OK: 5 tables, 688 rows`. The 688 rows and 95 checks are inherited P02 facts that the first two stations now reproduce inside Dagster.
+- The `bq_load`, `parity_gate`, and `notify` assets are still skeletons. The generated CSVs and manifest are gitignored and not committed. No BigQuery load, parity result, schedule, notifier, screenshot, or public URL exists.
+- The next action is **Task 5**: implement the `bq_load` asset after proving the local stack with `make check`.
 
 See [STATUS.md](STATUS.md) for the implemented/pending split, blockers, and dated log.
 
@@ -237,10 +237,10 @@ Read the columns, keys, relationships, sample rows, and KPI rules in [docs/data-
 
 | Path | What it owns | State |
 |---|---|---|
-| `orchestration/` | Dagster package: `assets.py`, `jobs.py`, `resources.py`, `definitions.py`, `schedules.py` | Assets/jobs/resources/definitions implemented; `dbt_build` wired (Tasks 2–3); the other four assets and `schedules.py` are skeletons |
-| `scripts/` | Health check, P02 SQL helper, dbt build wrapper; the pipeline scripts are owner-built | `check_env.sh`, `p02_psql.sh`, and `dbt_build.sh` ready; the rest pending |
+| `orchestration/` | Dagster package: `assets.py`, `jobs.py`, `resources.py`, `definitions.py`, `schedules.py` | Assets/jobs/resources/definitions implemented; `dbt_build` and `export_marts` wired (Tasks 2–4); the other three assets and `schedules.py` are skeletons |
+| `scripts/` | Health check, P02 SQL helper, dbt build wrapper, marts export; the remaining pipeline scripts are owner-built | `check_env.sh`, `p02_psql.sh`, `dbt_build.sh`, and `export_marts.sh` ready; the rest pending |
 | `docs/` | Documentation hub, operator guide, data dictionary, glossary | Ready |
-| `data/` | Generated export, parity, run, and notification artifacts | `.gitkeep` only; generated files ignored |
+| `data/` | Generated export, parity, run, and notification artifacts | `.gitkeep` only; the generated CSVs and `manifest.json` under `data/export/` are gitignored and not committed |
 | `screenshots/` | Capture plan and provenance contract | Plan only; images arrive in Task 9 |
 | `sql/`, `bq/schemas/` | Placeholders for the owner's KPI SQL and BigQuery schemas | Empty |
 | `Makefile` | `setup`, `check`, `tree`, and `docs-check` targets | Ready |
@@ -261,7 +261,7 @@ Read the columns, keys, relationships, sample rows, and KPI rules in [docs/data-
 <a id="limits"></a>
 ## ⚠️ Limits, stated honestly
 
-- **One station built, four pending.** `dbt_build` is wired and verified; there is no schedule, export, load, parity result, or screenshot yet.
+- **Two stations built, three pending.** `dbt_build` and `export_marts` are wired and verified; there is no schedule, load, parity result, or screenshot yet.
 - **688 rows is not a scale test.** It proves orchestration and contracts, not throughput, concurrency, or latency.
 - **Local Dagster only.** There is no production deployment, high availability, distributed execution, on-call rotation, or SLA.
 - **No real alerting.** The notifier is a local dry run; no email, Slack, or webhook credential is used or stored.
@@ -289,7 +289,7 @@ Read the columns, keys, relationships, sample rows, and KPI rules in [docs/data-
 |---|---|---|---|
 | Dagster asset graph | `done` — Task 2 accepted | Task 2 accepted | README architecture + STATUS |
 | P02 build materialization | `done` — Task 3 accepted, 95/95 in Dagster | Task 3 accepted | STATUS + run history |
-| Export manifest | `pending` | Task 4 accepted | `data/README.md` + STATUS |
+| Export manifest | `done` — Task 4 accepted, 5 CSVs + manifest at 688 rows | Task 4 accepted | `data/README.md` + STATUS |
 | BigQuery load | `pending` | Task 5 accepted | STATUS + evidence ledger |
 | Parity gate | `pending` | Task 6 accepted | README + `docs/parity-report.md` |
 | Retry/failure drill | `pending` | Task 7 accepted | `docs/failure-drills.md` + runbook |
