@@ -28,6 +28,16 @@ log, records the parity summary (KPI values, counts, orphan and
 duplicate results, report path) as metadata, and fails the run on a
 non-zero gate exit. A mismatch is never retried.
 
+Task 7: ``dbt_build``, ``export_marts``, and ``bq_load`` carry a retry
+policy (max 2 retries, 30-second delay) for transient command failures;
+``parity_gate`` deliberately has none, because a mismatch is
+deterministic and retrying only reproduces it. Each retried asset checks
+the ``P04_FAIL_STAGE`` environment variable at the very top of its body
+and raises a clear injected-failure error BEFORE any external command or
+write, so a deliberate failure drill cannot leave a partial table,
+half-written manifest, or stray notification behind. The hook and a real
+drill are documented in docs/failure-drills.md.
+
 The remaining asset (``notify``) is still a Task 2 skeleton: it logs and
 returns without running any command. Real behaviour arrives in Task 8.
 """
@@ -42,7 +52,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from dagster import asset
+from dagster import RetryPolicy, asset
 
 from .resources import BigQueryResource, NotifierResource, P02DbtResource
 
@@ -68,6 +78,14 @@ EXPECTED_BQ_COUNTS = {
     "dim_date": 362,
     "fct_sales": 270,
 }
+
+# Task 7 failure-injection hook (documented in docs/failure-drills.md):
+# setting P04_FAIL_STAGE to one of these stage names makes that asset
+# raise a clear injected-failure error at the very top of its body,
+# BEFORE any external command or write. "notify" is a valid future
+# value; notify is still a Task 2 skeleton and wires no hook yet (Task 8).
+FAIL_STAGE_ENV_VAR = "P04_FAIL_STAGE"
+FAIL_STAGE_VALUES = ("dbt_build", "export_marts", "bq_load", "notify")
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")
 # dbt-core >= 1.12 final stats line, e.g.:
@@ -121,8 +139,31 @@ def _parse_dbt_summary(output: str) -> dict:
     }
 
 
+def _raise_injected_failure_if_requested(context, stage: str) -> None:
+    """Task 7 failure-injection hook: raise BEFORE any external side effect.
+
+    Called at the very top of each retried asset body. When the
+    ``P04_FAIL_STAGE`` environment variable names this stage, log the
+    injection and raise immediately, so no subprocess, table write,
+    manifest, or notification can follow: a failed drill is guaranteed
+    to leave no partial side effect behind.
+    """
+    fail_stage = os.environ.get(FAIL_STAGE_ENV_VAR, "").strip()
+    if fail_stage != stage:
+        return
+    context.log.error(
+        f"{stage}: INJECTED failure requested via {FAIL_STAGE_ENV_VAR}={stage} - "
+        "aborting before the external command; no partial side effect is possible"
+    )
+    raise RuntimeError(
+        f"Injected failure for stage '{stage}' ({FAIL_STAGE_ENV_VAR}) - "
+        "aborting before external call"
+    )
+
+
 @asset(
     group_name="transform",
+    retry_policy=RetryPolicy(max_retries=2, delay=30),
     metadata={
         "owner": "P04 pipeline owner (portfolio)",
         "predecessor": "P02 container beanstream-dbt-postgres-1 (dbt project)",
@@ -138,7 +179,12 @@ def dbt_build(context, p02: P02DbtResource) -> dict:
     non-zero dbt exit so the run fails instead of passing bad parts on.
     The P02 directory is resolved at run time (P02_DIR env var or the
     resource field); the wrapper script owns the default location.
+    Task 7: transient failures are retried up to 2 times with a 30-second
+    delay, and the P04_FAIL_STAGE hook can inject a failure here before
+    the external call (docs/failure-drills.md).
     """
+    _raise_injected_failure_if_requested(context, "dbt_build")
+
     if not DBT_BUILD_SCRIPT.is_file():
         raise RuntimeError(f"dbt_build wrapper script not found: {DBT_BUILD_SCRIPT}")
 
@@ -239,6 +285,7 @@ def dbt_build(context, p02: P02DbtResource) -> dict:
 @asset(
     deps=[dbt_build],
     group_name="publish",
+    retry_policy=RetryPolicy(max_retries=2, delay=30),
     metadata={
         "owner": "P04 pipeline owner (portfolio)",
         "predecessor": "dbt_build",
@@ -255,8 +302,13 @@ def export_marts(context) -> dict:
     bytes, row total, manifest path) as metadata. Raises on a non-zero
     export exit - or on a manifest that disagrees with the 688-row
     contract - so the run fails instead of passing bad parts to bq_load.
-    No BigQuery, load, or parity call happens here.
+    No BigQuery, load, or parity call happens here. Task 7: transient
+    failures are retried up to 2 times with a 30-second delay, and the
+    P04_FAIL_STAGE hook can inject a failure here before the external
+    call (docs/failure-drills.md).
     """
+    _raise_injected_failure_if_requested(context, "export_marts")
+
     if not EXPORT_MARTS_SCRIPT.is_file():
         raise RuntimeError(f"export_marts wrapper script not found: {EXPORT_MARTS_SCRIPT}")
 
@@ -382,6 +434,7 @@ def export_marts(context) -> dict:
 @asset(
     deps=[export_marts],
     group_name="cloud",
+    retry_policy=RetryPolicy(max_retries=2, delay=30),
     metadata={
         "owner": "P04 pipeline owner (portfolio)",
         "predecessor": "export_marts",
@@ -399,8 +452,13 @@ def bq_load(context, bigquery: BigQueryResource) -> dict:
     var is unset, the load script exits non-zero, or the cloud counts do
     not match the 40/12/4/362/270 (688) contract - so the run fails
     instead of passing a mistyped or partial load to parity_gate. No
-    parity or KPI logic happens here.
+    parity or KPI logic happens here. Task 7: transient failures are
+    retried up to 2 times with a 30-second delay, and the P04_FAIL_STAGE
+    hook can inject a failure here before the external call
+    (docs/failure-drills.md).
     """
+    _raise_injected_failure_if_requested(context, "bq_load")
+
     project_env_var = bigquery.project_env_var
     bq_project = os.environ.get(project_env_var, "").strip()
     if not bq_project:
