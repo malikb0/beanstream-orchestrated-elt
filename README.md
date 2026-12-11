@@ -61,6 +61,10 @@ The pipeline is deliberately split into five assets:
 
 The chain is intentionally linear: a later asset never runs on a failed earlier asset, and the notifier cannot announce success before the parity gate passes.
 
+![Live Dagster lineage: the five-asset graph in dependency order, with the notifier downstream of the parity gate](screenshots/01-dagster-lineage.png)
+
+*Caption: the same graph as it actually appears in Dagster — the edge into `notify` runs out of the parity gate, so a failed parity can never announce success.*
+
 <a id="run"></a>
 ## 🎬 A run, start to finish
 
@@ -75,6 +79,10 @@ This walkthrough is now a recorded run: the full five-station chain has been exe
 | 5 | `notify` | Writes a local dry-run record of run ID, status, and parity summary | A record under `data/notifications/` | Run fails and keeps the evidence |
 
 A failed station stops the line: downstream assets do not run, so a half-finished day cannot be mistaken for a delivered one. Retries are reserved for transient command failures on the first three stations — never for a wrong number. If `parity_gate` disagrees, the run fails immediately, because a wrong number delivered on time is worse than a late number. Dagster is the control room and flight recorder: the graph shows what depends on what, and run history holds the logs, metadata, attempts, and final status.
+
+![RUN A: one end-to-end run, all five assets materialized, green parity, notification record written](screenshots/02-successful-run.png)
+
+*Caption: RUN A (`07968490`) — one trigger, all five stations materialized on first attempt, parity green, and the dry-run notification record written. Local paths are redacted.*
 
 <a id="data-model"></a>
 ## 🔗 Data model
@@ -214,15 +222,7 @@ The inherited reconciliation targets are **revenue 7,261.50**, **99 orders**, **
 
 ### Captured evidence
 
-Five real captures — four contract shots plus one supplementary retry-detail shot — with date, command, and redaction notes in [screenshots/README.md](screenshots/README.md):
-
-| Capture | Shows |
-|---|---|
-| [Lineage](screenshots/01-dagster-lineage.png) | The five-asset graph; the notifier sits behind the parity gate |
-| [Successful run](screenshots/02-successful-run.png) | RUN `07968490`: five materializations, Success, notification record |
-| [Parity gate](screenshots/03-parity-gate.png) | The gate log: 6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate PKs |
-| [Retry failure](screenshots/04-retry-failure.png) | Run history: the injected-failure run ends FAILURE, the next run succeeds |
-| [Retry detail](screenshots/04b-retry-failure-detail.png) | Attempts #2–#3, "Exceeded max_retries of 2", RUN_FAILURE |
+Five real captures — lineage, successful run, parity gate, retry failure, retry detail — with date, command, and redaction notes in [screenshots/README.md](screenshots/README.md). The lineage shot appears in [Architecture](#architecture) and the successful-run shot in [A run, start to finish](#run); [CASE-STUDY.md](CASE-STUDY.md) embeds all five next to the claims they prove.
 
 See [STATUS.md](STATUS.md) for the implemented/pending split, blockers, and dated log.
 
