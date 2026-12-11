@@ -1,0 +1,8 @@
+[
+  {"name": "customer_id", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "full_name", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "email", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "city", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "country", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "signup_date", "type": "DATE", "mode": "NULLABLE"}
+]

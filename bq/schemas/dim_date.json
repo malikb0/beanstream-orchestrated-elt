@@ -1,0 +1,13 @@
+[
+  {"name": "date_id", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "full_date", "type": "DATE", "mode": "NULLABLE"},
+  {"name": "year", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "quarter", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "month", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "month_name", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "day", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "day_of_week", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "day_name", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "is_weekend", "type": "BOOL", "mode": "NULLABLE"},
+  {"name": "month_start", "type": "DATE", "mode": "NULLABLE"}
+]

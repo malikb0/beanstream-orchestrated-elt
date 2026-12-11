@@ -1,0 +1,4 @@
+[
+  {"name": "channel_id", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "channel", "type": "STRING", "mode": "NULLABLE"}
+]

@@ -12,11 +12,20 @@ data/export/manifest.json; the asset streams the output to its log,
 parses the manifest on success, and records the export summary (time,
 per-table rows, total bytes, row total, manifest path) as metadata.
 
-The remaining three assets are still Task 2 skeletons: they log and
+Task 5: ``bq_load`` runs scripts/load_marts.sh the same way. The script
+creates or reuses the US dataset beanstream_marts and loads the five
+exported CSVs with explicit typed schemas and --replace; the asset then
+queries the loaded tables for their counts, verifies the 40/12/4/362/270
+contract (688 rows), and records the load summary (dataset, location,
+per-table counts, row total, log path) as metadata.
+
+The remaining two assets are still Task 2 skeletons: they log and
 return without running any command. Real behaviour arrives in Tasks
-5-8.
+6-8.
 """
 
+import csv
+import io
 import json
 import os
 import re
@@ -36,7 +45,17 @@ EXPORT_MARTS_SCRIPT = REPO_ROOT / "scripts" / "export_marts.sh"
 EXPORT_DIR = REPO_ROOT / "data" / "export"
 EXPORT_MANIFEST = EXPORT_DIR / "manifest.json"
 EXPORT_RUN_LOG_DIR = REPO_ROOT / "data" / "runs" / "export_marts"
+LOAD_MARTS_SCRIPT = REPO_ROOT / "scripts" / "load_marts.sh"
+BQ_LOAD_RUN_LOG_DIR = REPO_ROOT / "data" / "runs" / "bq_load"
 CONTRACT_DOC = "docs/run-contract.md"
+# Cloud-side row-count contract for the five loaded tables (Task 5 gate).
+EXPECTED_BQ_COUNTS = {
+    "dim_customer": 40,
+    "dim_product": 12,
+    "dim_channel": 4,
+    "dim_date": 362,
+    "fct_sales": 270,
+}
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")
 # dbt-core >= 1.12 final stats line, e.g.:
@@ -353,9 +372,204 @@ def export_marts(context) -> dict:
     },
 )
 def bq_load(context, bigquery: BigQueryResource) -> dict:
-    """Skeleton only: load the CSVs into BigQuery via the bq CLI (Task 5)."""
-    context.log.info("bq_load: not implemented in Task 2 - skeleton; no command is run")
-    return {"asset": "bq_load", "implemented": False, "dataset": bigquery.dataset}
+    """Run scripts/load_marts.sh: five exported marts into BigQuery.
+
+    Streams the command output to the Dagster log and to a per-run file
+    under data/runs/bq_load/, then queries the loaded tables for their
+    row counts and records the load summary (dataset, location, per-table
+    counts, row total, log path) as metadata. Raises if the project env
+    var is unset, the load script exits non-zero, or the cloud counts do
+    not match the 40/12/4/362/270 (688) contract - so the run fails
+    instead of passing a mistyped or partial load to parity_gate. No
+    parity or KPI logic happens here.
+    """
+    project_env_var = bigquery.project_env_var
+    bq_project = os.environ.get(project_env_var, "").strip()
+    if not bq_project:
+        raise RuntimeError(
+            f"bq_load: environment variable {project_env_var} is not set. Export the "
+            f"target BigQuery project id before running this asset (it is never stored "
+            f"in a tracked file)."
+        )
+
+    if not LOAD_MARTS_SCRIPT.is_file():
+        raise RuntimeError(f"bq_load wrapper script not found: {LOAD_MARTS_SCRIPT}")
+
+    script_rel = "scripts/load_marts.sh"
+    command = ["bash", script_rel]
+    command_display = f"bash {script_rel}"
+    env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
+    cwd = REPO_ROOT
+
+    BQ_LOAD_RUN_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = BQ_LOAD_RUN_LOG_DIR / f"{context.run_id}.log"
+
+    started = datetime.now(timezone.utc)
+    t0 = time.monotonic()
+    context.log.info(f"bq_load: running {command_display} (cwd: {cwd})")
+
+    proc = subprocess.Popen(
+        command,
+        cwd=str(cwd),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines: list[str] = []
+    header = (
+        f"command: {command_display}\n"
+        f"cwd: {cwd}\n"
+        f"run_id: {context.run_id}\n"
+        f"started: {started.isoformat()}\n"
+        f"dataset: {bigquery.dataset}\n"
+        f"location: {bigquery.location}\n"
+        + "-" * 72
+        + "\n"
+    )
+    with log_path.open("w", encoding="utf-8") as log_file:
+        log_file.write(header)
+        if proc.stdout is None:  # pragma: no cover - Popen guarantees a pipe here
+            raise RuntimeError("bq_load: failed to capture load output (no stdout pipe)")
+        for line in proc.stdout:
+            line = line.rstrip("\n")
+            lines.append(line)
+            log_file.write(line + "\n")
+            context.log.info(line)
+        exit_code = proc.wait()
+    duration_seconds = round(time.monotonic() - t0, 3)
+    ended = datetime.now(timezone.utc)
+
+    if exit_code != 0:
+        tail = "\n".join(lines[-10:]) or "<no output>"
+        context.log.error(
+            f"bq_load failed: command `{command_display}` exited with code {exit_code}; "
+            f"see log {log_path}"
+        )
+        raise RuntimeError(
+            f"bq_load failed: command `{command_display}` exited with code {exit_code}. "
+            f"Full output: {log_path}. Last lines:\n{tail}"
+        )
+
+    # Load command succeeded; the cloud tables are the source of truth for
+    # the counts, so query them rather than trusting the local manifest.
+    counts, count_output = _query_bq_counts(context, bigquery, bq_project)
+    rows_total = sum(counts.values())
+
+    if counts != EXPECTED_BQ_COUNTS or rows_total != 688:
+        raise RuntimeError(
+            f"bq_load: cloud row-count contract violated: {counts} (total {rows_total}); "
+            f"expected {EXPECTED_BQ_COUNTS} (total 688). Log: {log_path}. "
+            f"Count output:\n{count_output}"
+        )
+
+    load_ok_line = next(
+        (line for line in reversed(lines) if line.startswith("load OK")), "<missing>"
+    )
+    metadata = {
+        "run_id": context.run_id,
+        "asset_key": "bq_load",
+        "start_time": started.isoformat(),
+        "end_time": ended.isoformat(),
+        "command": command_display,
+        "exit_code": exit_code,
+        "duration_seconds": duration_seconds,
+        "dataset": bigquery.dataset,
+        "location": bigquery.location,
+        "rows_per_table": counts,
+        "rows_total": rows_total,
+        "load_ok_line": load_ok_line,
+        "evidence_path": str(log_path.relative_to(REPO_ROOT)),
+        "log_path": str(log_path),
+    }
+    context.add_asset_metadata(metadata)
+
+    result = {
+        "asset": "bq_load",
+        "run_id": context.run_id,
+        "result": "pass",
+        "exit_code": exit_code,
+        "dataset": bigquery.dataset,
+        "location": bigquery.location,
+        "rows_per_table": counts,
+        "rows_total": rows_total,
+        "log_path": str(log_path),
+    }
+    context.log.info(
+        f"bq_load: exit_code=0 dataset={bigquery.dataset} location={bigquery.location} "
+        f"rows_total={rows_total} counts={counts}"
+    )
+    return result
+
+
+def _query_bq_counts(context, bigquery: BigQueryResource, bq_project: str) -> tuple[dict, str]:
+    """Query the loaded BigQuery tables for their row counts.
+
+    Returns ``(counts, raw_output)`` where ``counts`` maps table name to
+    row count. The project id is passed to the bq CLI only; it is never
+    written to the log or metadata. Raises if the query fails or the
+    output cannot be parsed.
+    """
+    dataset = bigquery.dataset
+    union_parts = []
+    for index, table in enumerate(sorted(EXPECTED_BQ_COUNTS)):
+        keyword = "SELECT" if index == 0 else "UNION ALL SELECT"
+        if index == 0:
+            union_parts.append(
+                f"SELECT '{table}' AS table_name, COUNT(*) AS row_count "
+                f"FROM `{bq_project}.{dataset}.{table}`"
+            )
+        else:
+            union_parts.append(
+                f"{keyword} '{table}', COUNT(*) FROM `{bq_project}.{dataset}.{table}`"
+            )
+    sql = "\n".join(union_parts) + "\nORDER BY table_name"
+
+    command = [
+        "bq",
+        f"--project_id={bq_project}",
+        "query",
+        "--use_legacy_sql=false",
+        "--format=csv",
+        sql,
+    ]
+    context.log.info("bq_load: querying loaded table counts from BigQuery")
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=str(REPO_ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=120,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("bq_load: BigQuery count query timed out after 120s") from exc
+
+    output = completed.stdout or ""
+    if completed.returncode != 0:
+        raise RuntimeError(
+            f"bq_load: BigQuery count query failed (exit {completed.returncode}). "
+            f"Output:\n{output}"
+        )
+
+    counts: dict[str, int] = {}
+    reader = csv.reader(io.StringIO(output))
+    for row in reader:
+        if len(row) != 2:
+            continue
+        name, value = row[0].strip(), row[1].strip()
+        if name == "table_name" or not name:  # skip the CSV header
+            continue
+        try:
+            counts[name] = int(value)
+        except ValueError:
+            raise RuntimeError(f"bq_load: could not parse count row {row!r} from {output!r}")
+    if not counts:
+        raise RuntimeError(f"bq_load: count query returned no rows. Output:\n{output}")
+    return counts, output
 
 
 @asset(

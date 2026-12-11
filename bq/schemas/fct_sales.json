@@ -1,0 +1,12 @@
+[
+  {"name": "order_item_id", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "order_id", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "date_id", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "customer_id", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "product_id", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "channel_id", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "order_status", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "quantity", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "unit_price", "type": "NUMERIC", "mode": "NULLABLE"},
+  {"name": "line_amount", "type": "NUMERIC", "mode": "NULLABLE"}
+]
