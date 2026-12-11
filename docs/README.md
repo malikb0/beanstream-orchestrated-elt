@@ -2,7 +2,7 @@
 
 The operator hub for P04: a Dagster-orchestrated chain that runs `dbt build → export marts → BigQuery load → parity gate → notify` over the tested BeanStream marts.
 
-This project is scaffolded only. The documentation describes the contract and the task ladder; it does not claim a working pipeline yet.
+Build complete (Tasks 1–8): the five-station chain is wired and verified end-to-end with parity PASS (6/6 KPIs, 5/5 counts). The only open gate is Task 9 — screenshots, case study, and publication.
 
 > **Dependency:** every local command assumes the P02 container `beanstream-dbt-postgres-1` is already running. Start it from `~/projects/beanstream-dbt` with `make up`; P04 reaches it with `docker exec` and does not need a host `psql`.
 
@@ -27,7 +27,7 @@ The full path, in order, when you want the whole story:
 8. [Glossary](glossary.md) — plain-English Dagster, dbt, cloud, and observability terms.
 9. [Screenshot plan](../screenshots/README.md) — the capture contract; images arrive in Task 9.
 10. [Data folder](../data/README.md) — the generated artifact layout and provenance.
-11. **Case study** — created in Task 9, after the results are verified. It is not present yet, so there is no link to follow.
+11. [Case study](../CASE-STUDY.md) — the full story: manual chain → orchestration → failure drill → parity gate → runbook → next.
 
 <a id="how-docs-fit"></a>
 ## 🧠 How the docs fit together
@@ -51,15 +51,15 @@ When the layers disagree, STATUS wins for project state and the data dictionary 
 | [Glossary](glossary.md) | A term in a card, asset, or query is unfamiliar |
 | [Data folder](../data/README.md) | You need the generated artifact layout and provenance |
 | [Screenshot plan](../screenshots/README.md) | You need the capture rules and provenance record |
-| `CASE-STUDY.md` | Created in Task 9; not available yet |
-| `docs/run-contract.md` | Created by the owner in Task 1; not available yet |
+| [Case study](../CASE-STUDY.md) | You want the full story: why the chain is orchestrated, what the drills proved, and what comes next |
+| [Run contract](run-contract.md) | The agreed run design: station order, retry and failure semantics, and parity rules (Task 1) |
 
 <a id="task-split"></a>
 ## 🪜 Task split and status labels
 
 **Task 1** is the only card in [START-HERE](../START-HERE.md); it covers the run contract and stops before any asset code. **Tasks 2 through 9** are in [TASKS](../TASKS.md), one cold-startable card per gate.
 
-At scaffold time:
+Status vocabulary:
 
 | State | Meaning |
 |---|---|

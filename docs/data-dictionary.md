@@ -12,9 +12,9 @@ BeanStream Orchestrated ELT (P04) schedules and observes the tested BeanStream m
 | Rows | 688 (40 + 12 + 4 + 362 + 270) |
 | Data | Synthetic, 2024, seed 42 |
 | Orchestrator | Local Dagster instance in this repository |
-| Build state | Scaffolded only. No pipeline has run; all counts and KPIs below are reconciliation targets inherited from P02/P03, not P04 results. |
+| Build state | Build complete. The counts and KPIs below are targets inherited from P02/P03, and P04 has since reproduced them through its own gate: cloud counts in [docs/load-log.md](load-log.md), the six-KPI parity result in [docs/parity-report.md](parity-report.md). |
 
-The counts and KPIs on this page are verified in the predecessor projects. P04 must reproduce them through its own assets; until the parity gate runs and passes, they remain targets.
+The counts and KPIs on this page are verified in the predecessor projects. P04 has since reproduced them through its own assets: the parity gate passed 6/6 KPIs and 5/5 counts on 2026-12-11 ([docs/parity-report.md](parity-report.md)), and the cloud counts are recorded in [docs/load-log.md](load-log.md).
 
 ## 🧠 Why these marts matter to the pipeline
 
@@ -246,7 +246,7 @@ Status mix across the 120 order headers: completed 51 · shipped 29 · cancelled
 
 Channel mix across the 120 order headers: app 54 · web 39 · partner 16 · retail 11.
 
-These values are verified in P02 and P03. P04 treats them as the parity target; they are not P04 results until the parity asset runs.
+These values are verified in P02 and P03. P04 treats them as the parity target and has since reproduced all six through its own gate on 2026-12-11: [docs/parity-report.md](parity-report.md).
 
 ## ⚠️ Quirks and traps
 
@@ -300,4 +300,4 @@ SELECT table_name, row_count FROM (
 
 Expected: `dim_customer` 40 · `dim_product` 12 · `dim_channel` 4 · `dim_date` 362 · `fct_sales` 270.
 
-The cloud count and the six KPIs are verified only after Tasks 5–6; see the task cards and the eventual `docs/parity-report.md`.
+The cloud count and the six KPIs are verified: [docs/load-log.md](load-log.md) records the BigQuery counts and [docs/parity-report.md](parity-report.md) records the six-KPI parity result.

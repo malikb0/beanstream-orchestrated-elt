@@ -2,14 +2,14 @@
 
 BeanStream Orchestrated ELT (P04) is a learning project that schedules and observes the tested BeanStream chain `dbt build → export marts → BigQuery load → parity gate → notify` in a local Dagster instance.
 
-> **Status:** scaffolded only. The docs, config, health check, and empty package placeholders exist. No asset, export, load, parity, schedule, or notification code has been implemented. The active gate is Task 1 in [START-HERE](../START-HERE.md). Counts and KPIs on this page are inherited targets, not P04 results.
+> **Status:** build complete (Tasks 1–8). All five stations are wired and the full chain is verified end-to-end with parity PASS (6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate PKs). The active gate is Task 9 (publication) in [TASKS](../TASKS.md). Counts and KPIs on this page are inherited P02/P03 facts that P04 reproduced through its own gate — see the [parity report](parity-report.md).
 
 Jump to: [A day in the life](#day-in-the-life) · [First run](#first-run) · [Why each stage exists](#why-each-stage) · [How to tell it is working](#how-to-tell) · [Everyday commands](#everyday-commands) · [Reset and rebuild](#reset-and-rebuild) · [Change recipes](#change-recipes) · [Troubleshooting](#troubleshooting) · [FAQ](#faq) · [Handover](#handover)
 
 <a id="day-in-the-life"></a>
 ## 🎬 A day in the life of a run
 
-Think of the three projects as one coffee operation. **P02 is the kitchen**: it turns raw orders into five tested marts and refuses to serve anything that fails one of its 95 checks. **P03 is the delivery route**: it proves the same numbers can be copied to BigQuery and still match. **P04 is the operations layer**: it puts the kitchen and the delivery route on a schedule, watches every station, and writes down what happened. The pipeline itself is not built yet; this is the shift you will see once Tasks 2–8 are implemented.
+Think of the three projects as one coffee operation. **P02 is the kitchen**: it turns raw orders into five tested marts and refuses to serve anything that fails one of its 95 checks. **P03 is the delivery route**: it proves the same numbers can be copied to BigQuery and still match. **P04 is the operations layer**: it puts the kitchen and the delivery route on a schedule, watches every station, and writes down what happened. The pipeline is built and verified; this is the shift you can reproduce with the commands below.
 
 Dagster is the control room and the flight recorder. It holds the asset graph, starts the run, retries only what is safe to retry, stops the line at the first failed station, and keeps the logs, metadata, and run history.
 
@@ -327,5 +327,6 @@ A new operator should be able to:
 3. Open [START-HERE](../START-HERE.md) for the active task, or [TASKS](../TASKS.md) for a later gate.
 4. Use this guide to run, reset, change, and recover the project.
 5. Find the authoritative data contract in the [data dictionary](data-dictionary.md).
+6. Read the [case study](../CASE-STUDY.md) for the full story — why each station exists, what the failure drills proved, and what comes next.
 
 Handover is not complete until the docs gate passes, the runbook exists, the screenshots are real, and the public URL resolves. See Task 9.

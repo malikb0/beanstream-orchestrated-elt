@@ -43,7 +43,7 @@ The data is synthetic and contains no real people. The code is MIT, 2026; the da
 
 ## 📊 Row counts
 
-Five marts, 688 rows in total. These are the reconciliation targets, not P04 results; at scaffold time no pipeline has run.
+Five marts, 688 rows in total. These counts are reconciliation targets inherited from P02/P03 — and they are now measured P04 results as well: the BigQuery load verified them in the cloud ([docs/load-log.md](../docs/load-log.md)), and the parity gate re-verified them together with all six KPIs ([docs/parity-report.md](../docs/parity-report.md)).
 
 | Table | Grain | Expected rows |
 |---|---|---:|

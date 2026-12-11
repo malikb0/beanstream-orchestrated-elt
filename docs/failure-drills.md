@@ -20,6 +20,11 @@
 `notify` is a valid future value, but the notify asset is still a Task 2
 skeleton and wires no hook yet (Task 8 implements it).
 
+> **Correction (2026-12-11, post-Task 8):** the hook is now wired — the `notify`
+> asset calls the same injection check before it writes, so
+> `P04_FAIL_STAGE=notify` is a valid drill target. The sentence above is kept
+> as the Task 7 record; `docs/runbook.md` carries the current contract.
+
 Retry scope: `dbt_build`, `export_marts`, and `bq_load` carry
 `RetryPolicy(max_retries=2, delay=30)` — 3 total attempts, 30-second delay,
 per the run contract. `parity_gate` has no retry policy: a mismatch is
