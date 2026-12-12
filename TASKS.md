@@ -2,7 +2,7 @@
 
 This file is the cold-start build ladder for P04: define the Dagster asset graph, wrap the tested P02 build, export the marts, load BigQuery, gate on parity, prove retries with a deliberate failure, add a schedule and a local notifier, then publish the evidence.
 
-> **Tasks 2–9, one card per gate.** Task 1 lives in [START-HERE.md](START-HERE.md). At scaffold time no pipeline code exists: the five `orchestration/*.py` files are placeholders, `workspace.yaml` has `load_from: []`, and the only working commands are `make check`, `make tree`, and `scripts/p02_psql.sh`. Every expected result below is a target or a contract, not a measured P04 result. The P02/P03 numbers are inherited verified facts, not P04 results.
+> **Tasks 2–9, one card per gate — all completed and published.** Task 1 lives in [START-HERE.md](START-HERE.md), which now holds the post-build verification card. The five-station chain is built and verified at HEAD `b4e600d`, and the repo is public at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt). Each card carries a **Status** line with the commit that landed it and records the gate as it was executed: its *Where you are* and *What must already exist* describe the repo at the moment that gate opened, not today's state. Live state is owned by [STATUS.md](STATUS.md). The P02/P03 numbers are inherited verified facts; P04 results below are measured, not targets.
 
 > **Read only the active card.** A card opens only after the previous card's review gate and handoff are accepted. Do not read ahead, pre-build the next gate, or keep a second copy of the project.
 
@@ -40,8 +40,8 @@ Dagster is the control room and the flight recorder. It holds the order, applies
 
 The non-negotiables for every gate:
 
-- Five marts, **688 rows total**: `dim_customer` 40, `dim_product` 12, `dim_channel` 4, `dim_date` 362, `fct_sales` 270.
-- Six KPIs: revenue **7261.50**, orders **99**, units **448**, AOV **73.35**, cancellation rate **0.1750**, customers with orders **39**. These are targets to reproduce, not claims that they have been reproduced in P04.
+- Five marts, **688 rows total** — per-table counts owned by [docs/data-dictionary.md](docs/data-dictionary.md).
+- Six KPIs — values, formulas, and the reproduced results owned by [docs/data-dictionary.md](docs/data-dictionary.md) and [docs/parity-report.md](docs/parity-report.md).
 - `dbt_build` records the P02 **95/95** result, `ERROR=0`.
 - No project ID, credential, token, personal email, `.env`, or absolute local path in a committed file.
 - The parity gate fails the run on mismatch and has no retry.
@@ -51,6 +51,8 @@ The non-negotiables for every gate:
 
 <a id="task-2"></a>
 ## 🪜 Task 2 — Dagster asset skeleton and contracts
+
+**Status:** completed 2026-11-26 (commit `4b61685`).
 
 **Outcome:** A loadable Dagster code location with five asset definitions in dependency order, one asset job, typed resources, and metadata. The assets are skeletons: they log and return, and do not run the real pipeline yet.
 **Timebox:** 90–120 minutes.
@@ -67,15 +69,15 @@ This is the first P04 gate. It reads the Task 1 run contract and produces the co
 
 ### 📈 What changes when it passes
 
-Dagster loads a real code location and draws the line `dbt_build → export_marts → bq_load → parity_gate → notify`. You can open the UI and see five assets, their groups, and their lineage; no materialization exists yet. The next gate inherits stable asset keys and resource contracts, and the portfolio story gains its first true sentence: the pipeline has an explicit, validated topology before it has behaviour.
+Dagster loaded a real code location and drew the line `dbt_build → export_marts → bq_load → parity_gate → notify`. You could open the UI and see five assets, their groups, and their lineage; at that gate no materialization existed yet. The next gate inherited stable asset keys and resource contracts, and the portfolio story gained its first true sentence: the pipeline has an explicit, validated topology before it has behaviour.
 
 ### 📍 Where you are
 
-Task 1 produced the run contract. The repo still has the scaffold placeholders: `orchestration/assets.py`, `jobs.py`, `schedules.py`, and `resources.py` contain docstrings only, `workspace.yaml` has an empty `load_from`, and there is no `orchestration/definitions.py`. This card adds the definitions and the wiring. It does not add real command execution, a schedule, or a notifier.
+**Completed (commit `4b61685`).** Task 1 produced the run contract. When this gate opened, the repo still had scaffold placeholders: `orchestration/assets.py`, `jobs.py`, `schedules.py`, and `resources.py` held docstrings only, `workspace.yaml` had an empty `load_from`, and there was no `orchestration/definitions.py`. This gate added the five asset definitions, the job, the typed resources, and the code-location wiring; it added no real command execution, schedule, or notifier — those arrived in Tasks 3–8.
 
 ### ✅ What must already exist
 
-| Path | Must contain |
+| Path | Contained when this gate opened |
 |---|---|
 | `docs/run-contract.md` | The five asset keys, dependencies, retry policy, failure semantics, and schedule intent |
 | `orchestration/assets.py` | Placeholder docstring only |
@@ -84,17 +86,17 @@ Task 1 produced the run contract. The repo still has the scaffold placeholders: 
 | `workspace.yaml` | `load_from: []` at scaffold time |
 | P02 container | `beanstream-dbt-postgres-1` running, marts at 688 rows |
 
-Check them:
+Check the completed state:
 
 ```bash
 cd ~/projects/beanstream-orchestrated-elt
 test -f docs/run-contract.md && echo "run contract: present"
 grep -Fq "dbt_build" docs/run-contract.md && echo "asset keys: agreed"
-test ! -e orchestration/definitions.py && echo "definitions: absent — correct"
+test -f orchestration/definitions.py && echo "definitions: present"
 make check
 ```
 
-**Expected:** `run contract: present`, `asset keys: agreed`, `definitions: absent — correct`, and the health check shows the P02 marts at `40/12/4/362/270 (688 total)`. If the run contract is missing, return to Task 1. If P02 is down, start it from `~/projects/beanstream-dbt` with `make up`.
+**Expected:** `run contract: present`, `asset keys: agreed`, `definitions: present`, and the health check shows the P02 marts at `40/12/4/362/270 (688 total)`. If the run contract is missing, return to Task 1. If P02 is down, start it from `~/projects/beanstream-dbt` with `make up`.
 
 ### 🚦 Before you start
 
@@ -228,6 +230,8 @@ Post the five asset keys, the job name, the resource fields, the workspace wirin
 <a id="task-3"></a>
 ## 🪜 Task 3 — dbt build asset wrapping P02
 
+**Status:** completed 2026-12-11 (commit `c79131b`).
+
 **Outcome:** The `dbt_build` asset runs the tested P02 `dbt build` as a subprocess, streams the command output to the Dagster log, fails on a non-zero exit, and records the 95/95 check result in run metadata. No export, load, or parity work.
 **Timebox:** 90–120 minutes.
 **Prerequisite:** Task 2 is accepted: the five assets load, and `dbt_build` has no P04 upstream.
@@ -247,7 +251,7 @@ You can point to a Dagster run where `dbt_build` materialized, the log lives und
 
 ### 📍 Where you are
 
-The asset skeleton exists and the graph loads, but `dbt_build` only logs "not implemented". P02 is the tested predecessor: its `dbt build` passes 95/95 checks and produces the five marts. This card makes `dbt_build` call that command. It does not export the marts or touch BigQuery.
+**Completed (commit `c79131b`).** When this gate opened, the five-asset skeleton loaded but `dbt_build` only logged "not implemented". P02 is the tested predecessor: its `dbt build` passes 95/95 checks and produces the five marts. This gate made `dbt_build` call that command; it added no export or BigQuery work.
 
 ### ✅ What must already exist
 
@@ -333,7 +337,7 @@ The asset must pass the P02 directory as the working directory. It must not copy
 3. Run the asset through Dagster:
 
    ```bash
-   dagster asset materialize -w workspace.yaml --select dbt_build
+   .venv/bin/dagster asset materialize -m orchestration.definitions --select dbt_build
    ```
 
    **Expected:** a run starts, `dbt_build` materializes, and the run metadata records 95/95 with `ERROR=0`. If the CLI rejects a flag, trigger the asset from the UI and record the command you used.
@@ -341,7 +345,7 @@ The asset must pass the P02 directory as the working directory. It must not copy
 4. Prove the failure path without breaking P02. Use an invalid P02 directory in a one-off environment variable:
 
    ```bash
-   P02_DIR=/tmp/does-not-exist dagster asset materialize -w workspace.yaml --select dbt_build
+   P02_DIR=/tmp/does-not-exist .venv/bin/dagster asset materialize -m orchestration.definitions --select dbt_build
    ```
 
    **Expected:** the asset fails with a clear "dbt directory not found" or "command failed" message; the run status is `FAILURE`; no downstream asset runs. Reset the variable for the next run.
@@ -361,7 +365,7 @@ The asset must pass the P02 directory as the working directory. It must not copy
 - [ ] A successful run records **95/95** and `ERROR=0` in metadata.
 - [ ] A broken P02 path fails the run with a readable error.
 - [ ] No downstream asset runs after the failure.
-- [ ] No export, BigQuery, or parity logic exists yet.
+- [ ] This gate added no export, BigQuery, or parity logic.
 - [ ] `make check` still shows 688 rows.
 - [ ] You can explain why P04 wraps the P02 build instead of copying its models.
 
@@ -387,6 +391,8 @@ Post `scripts/dbt_build.sh`, the relevant `orchestration/assets.py` section, the
 <a id="task-4"></a>
 ## 🪜 Task 4 — Export marts asset
 
+**Status:** completed 2026-12-11 (commit `c59bf4f`).
+
 **Outcome:** The `export_marts` asset depends on `dbt_build`, exports the five marts to CSV plus a checksum manifest, validates the 688-row contract, and records rows, bytes, and checksums in metadata. No cloud load.
 **Timebox:** 90–150 minutes.
 **Prerequisite:** Task 3 is accepted: `dbt_build` materializes with 95/95 and the failure path works.
@@ -406,7 +412,7 @@ You have five deterministic CSVs in `data/export/`, a manifest that matches thei
 
 ### 📍 Where you are
 
-`dbt_build` now produces the tested P02 marts inside Dagster. There is no export script, no CSV, no manifest, and no `export_marts` logic. This card adds the local export and its validation. It does not create a BigQuery dataset or run a load.
+**Completed (commit `c59bf4f`).** `dbt_build` already produced the tested P02 marts inside Dagster; when this gate opened there was no export script, CSV, manifest, or `export_marts` logic. This gate added the local export and its validation; it created no BigQuery dataset and ran no load.
 
 ### ✅ What must already exist
 
@@ -421,7 +427,7 @@ Check them:
 
 ```bash
 cd ~/projects/beanstream-orchestrated-elt
-dagster asset materialize -w workspace.yaml --select dbt_build
+.venv/bin/dagster asset materialize -m orchestration.definitions --select dbt_build
 make check
 ls -A data/export
 ```
@@ -524,7 +530,7 @@ Total: **688 rows**. `line_amount` is exported as stored, not recomputed or re-r
 4. Run the two-asset chain. Selecting `dbt_build+` proves the dependency, not just the script: Dagster must materialize the producer before it runs the consumer.
 
    ```bash
-   dagster asset materialize -w workspace.yaml --select "dbt_build+"
+   .venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build+"
    ```
 
    **Expected:** both `dbt_build` and `export_marts` materialize; the export metadata shows 688 rows; the manifest validator still passes.
@@ -541,7 +547,7 @@ Total: **688 rows**. `line_amount` is exported as stored, not recomputed or re-r
 - [ ] Headers, PK order, ISO dates, lowercase booleans, and 2-decimal money are correct.
 - [ ] `export_marts` depends on `dbt_build` and records rows, bytes, and checksums in metadata.
 - [ ] A broken manifest fails the asset; the check is not weakened.
-- [ ] No BigQuery dataset, load, or parity logic exists yet.
+- [ ] This gate added no BigQuery dataset, load, or parity logic.
 - [ ] You can explain why cancellations are exported but excluded from the revenue KPI.
 
 ### 🛑 Stop conditions
@@ -567,6 +573,8 @@ Post `scripts/export_marts.sh`, the `export OK` line, the `manifest OK: 5 tables
 <a id="task-5"></a>
 ## 🪜 Task 5 — BigQuery load asset
 
+**Status:** completed 2026-12-11 (commit `f84ed68`).
+
 **Outcome:** The `bq_load` asset depends on `export_marts`, creates or reuses `beanstream_marts` in `US`, loads the five CSVs with explicit schemas and `--replace`, and records the five table counts. No parity check yet.
 **Timebox:** 90–150 minutes.
 **Prerequisite:** Task 4 is accepted: the manifest validates at 688 rows and the export asset is green.
@@ -586,7 +594,7 @@ BigQuery holds five tables with the expected names, column order, and types, and
 
 ### 📍 Where you are
 
-The local export is verified. BigQuery access may or may not exist; P03 proved the cloud contract, but P04 has no dataset, schema, or load asset. This card adds the load. It does not write KPI SQL, run parity, benchmark, or notify.
+**Completed (commit `f84ed68`).** The local export was verified. BigQuery access was available; P03 had proved the cloud contract, but P04 had no dataset, schema, or load asset. This gate added the typed load; it added no KPI SQL, parity, benchmark, or notification.
 
 ### ✅ What must already exist
 
@@ -715,7 +723,7 @@ Types: `customer_id`, `product_id`, `channel_id`, `date_id`, `order_item_id`, `o
 6. Run the three-asset chain:
 
    ```bash
-   dagster asset materialize -w workspace.yaml --select "dbt_build+"
+   .venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build++"
    ```
 
    **Expected:** `dbt_build`, `export_marts`, and `bq_load` materialize; the load metadata shows 688 rows.
@@ -736,7 +744,7 @@ Types: `customer_id`, `product_id`, `channel_id`, `date_id`, `order_item_id`, `o
 - [ ] `bq_load` depends on `export_marts` and records the dataset, location, counts, and log path.
 - [ ] `docs/load-log.md` records the run and the Sandbox expiry note.
 - [ ] No project ID appears in a schema, script, log, README, or screenshot.
-- [ ] No KPI SQL, parity script, or notification work exists yet.
+- [ ] This gate added no KPI SQL, parity script, or notification work.
 
 ### 🛑 Stop conditions
 
@@ -762,6 +770,8 @@ Post the five schema files, `scripts/load_marts.sh`, the counts table, the schem
 <a id="task-6"></a>
 ## 🪜 Task 6 — Parity gate asset
 
+**Status:** completed 2026-12-11 (commit `e2c29e5`).
+
 **Outcome:** The `parity_gate` asset depends on `bq_load`, runs six KPIs, five counts, four foreign-key orphan checks, and five duplicate-primary-key checks, writes a parity report, and fails the Dagster run on any mismatch. No notification yet.
 **Timebox:** 90–150 minutes.
 **Prerequisite:** Task 5 is accepted: five typed tables at 40 / 12 / 4 / 362 / 270 and money is `NUMERIC`.
@@ -781,7 +791,7 @@ You can show 6/6 KPIs, 5/5 counts, zero orphans, and zero duplicate keys, with t
 
 ### 📍 Where you are
 
-BigQuery has the five tables and the local export is the source of truth. There is no KPI SQL, no parity script, no parity asset, and no report. This card builds the hard stop in the chain. It does not schedule, notify, benchmark, or publish.
+**Completed (commit `e2c29e5`).** BigQuery had the five tables and the local export was the source of truth; when this gate opened there was no KPI SQL, parity script, parity asset, or report. This gate built the hard stop in the chain; it added no schedule, notification, benchmark, or publication.
 
 ### ✅ What must already exist
 
@@ -877,7 +887,7 @@ test -d sql && echo "sql dir: present"
 5. Run the four-asset chain. The `notify` skeleton may also be selected, but it only logs; the parity result is what matters here.
 
    ```bash
-   dagster asset materialize -w workspace.yaml --select "dbt_build+"
+   .venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build+++"
    ```
 
    **Expected:** the four working assets materialize in order; the parity metadata shows 6/6 KPIs and 5/5 counts.
@@ -898,7 +908,7 @@ test -d sql && echo "sql dir: present"
 - [ ] `parity_gate` depends on `bq_load` and fails the Dagster run on mismatch.
 - [ ] `docs/parity-report.md` records the real run and method.
 - [ ] No baseline file was edited to make a check pass.
-- [ ] No notification, schedule, benchmark, or publication work exists yet.
+- [ ] This gate added no notification, schedule, benchmark, or publication work.
 
 ### 🛑 Stop conditions
 
@@ -923,6 +933,8 @@ Post `sql/kpi_parity.sql`, `data/parity/cloud_kpis.csv`, the full parity script 
 <a id="task-7"></a>
 ## 🪜 Task 7 — Retries and deliberate failure injection
 
+**Status:** completed 2026-12-11 (commit `35e619a`).
+
 **Outcome:** A retry policy on the transient command assets, a documented failure-injection hook, and a real drill showing three attempts, a failed run, and a clean recovery. The parity gate stays non-retrying.
 **Timebox:** 60–120 minutes.
 **Prerequisite:** Task 6 is accepted: the parity gate is green and the four-asset chain materializes.
@@ -942,7 +954,7 @@ Dagster's run history shows the intended attempt count, the final failed status,
 
 ### 📍 Where you are
 
-The chain runs and the parity gate is a hard stop, but there is no retry policy and no proof that a failure is visible. This card adds retries and a controlled failure. It does not add the schedule or the notification; those are Task 8.
+**Completed (commit `35e619a`).** The chain ran and the parity gate was a hard stop, but there was no retry policy and no proof that a failure was visible. This gate added retries and a controlled failure drill; it added no schedule or notification — those were Task 8.
 
 ### ✅ What must already exist
 
@@ -957,7 +969,7 @@ Check them:
 
 ```bash
 cd ~/projects/beanstream-orchestrated-elt
-dagster asset materialize -w workspace.yaml --select "dbt_build+"
+.venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build+++"
 grep -Fq "max 2 retries" docs/run-contract.md && echo "retry contract: present"
 test -d data/runs && echo "run logs: present"
 ```
@@ -1011,7 +1023,7 @@ test -d data/runs && echo "run logs: present"
 3. Run the drill on the load stage:
 
    ```bash
-   P04_FAIL_STAGE=bq_load dagster asset materialize -w workspace.yaml --select bq_load
+   P04_FAIL_STAGE=bq_load .venv/bin/dagster asset materialize -m orchestration.definitions --select bq_load
    ```
 
    **Expected:** three attempts, a final `FAILURE`, and a log line naming the injected `bq_load` failure. No table is partially loaded.
@@ -1022,7 +1034,7 @@ test -d data/runs && echo "run logs: present"
 
    ```bash
    unset P04_FAIL_STAGE
-   dagster asset materialize -w workspace.yaml --select "dbt_build+"
+   .venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build++++"
    ```
 
    **Expected:** all five assets materialize, the parity gate is green, and the notification asset records the success. If the notifier is still a skeleton, stop after the parity gate and note that Task 8 completes the chain.
@@ -1066,6 +1078,8 @@ Post the retry policy, the failure hook, the drill command, the run ID, the thre
 <a id="task-8"></a>
 ## 🪜 Task 8 — Schedule, local notification, and runbook
 
+**Status:** completed 2026-12-11 (commit `d1a4c0f`).
+
 **Outcome:** A local daily schedule, a local dry-run notifier that records the run outcome, and a runbook covering normal run, failure, retry, recovery, BigQuery expiry, and schedule pause/resume. No production deployment and no real credentials.
 **Timebox:** 90–150 minutes.
 **Prerequisite:** Task 7 is accepted: retries work, the drill is real, and the four-asset chain recovers to green.
@@ -1085,17 +1099,17 @@ The local UI lists a stopped daily schedule at 06:00 Asia/Karachi, a manual full
 
 ### 📍 Where you are
 
-The asset chain and the retry drill are proven. There is no schedule, no notifier, and no runbook. This card makes the pipeline operable and observable. It does not deploy to a production scheduler or send a real alert.
+**Completed (commit `d1a4c0f`).** The asset chain and the retry drill were proven; when this gate opened there was no schedule, notifier, or runbook. This gate made the pipeline operable and observable; it deployed no production scheduler and sent no real alert.
 
 ### ✅ What must already exist
 
-| Path / state | Must contain |
+| Path / state | Contained when this gate opened |
 |---|---|
 | `orchestration/schedules.py` | Placeholder only |
-| `orchestration/resources.py` | P02, BigQuery, and notifier config; the notifier asset is still a skeleton |
+| `orchestration/resources.py` | P02, BigQuery, and notifier config; the notifier asset was still a skeleton |
 | `orchestration/assets.py` | A `notify` skeleton |
 | `docs/failure-drills.md` | A real retry drill |
-| A green full-chain run | Four assets; the fifth is still a skeleton |
+| A green full-chain run | Four assets; the fifth was still a skeleton |
 
 Check them:
 
@@ -1170,7 +1184,7 @@ test -d data/notifications && echo "notification dir: present"
 4. Run the full job manually:
 
    ```bash
-   dagster asset materialize -w workspace.yaml --select "dbt_build+"
+   .venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build++++"
    ```
 
    **Expected:** all five assets materialize; `notify` writes one record; the UI shows the run as successful.
@@ -1222,10 +1236,12 @@ Post the schedule definition, the notifier resource and asset, the manual run me
 <a id="task-9"></a>
 ## 🪜 Task 9 — Docs, screenshots, case study, and publication
 
-**Outcome:** Publish a verified, reproducible public project: real results in README and STATUS, a case study, four real screenshots with provenance, passing docs/diagram/secret checks, and updated CV tracker and evidence ledger.
+**Status:** completed 2026-12-11 (commit `fc21eed`; case study and screenshots in `5b6e1ff`).
+
+**Outcome:** Publish a verified, reproducible public project: real results in README and STATUS, a case study, five real screenshots with provenance, passing docs/diagram/secret checks.
 **Timebox:** 2–4 hours.
 **Prerequisite:** Tasks 2–8 are accepted: the full chain is green, the retry drill is real, the schedule is defined, the local notifier works, and the runbook exists.
-**Review gate:** `check_project_docs.py` prints `PROJECT DOCS: OK`; Mermaid renders; the secret scan is clean; the public repo is public; the four screenshots are real; the CV tracker and evidence ledger are current.
+**Review gate:** the documentation and diagram checks pass (Mermaid renders, links resolve, secret scan clean); the public repo is public; the five screenshots are real.
 
 ### 🧠 Why this gate exists
 
@@ -1233,15 +1249,15 @@ The build can be green and the story can still be false. If you publish before t
 
 ### 🔗 Where it sits in the pipeline
 
-This is the publication gate. It reads the finished chain, the parity report, the load log, the failure drill, the runbook, and the four real captures, and produces the public repo, the case study, and the CV records. Nothing downstream depends on it in code, but every portfolio claim depends on it being honest. If the story is wrong here, the earlier engineering is still real, but the evidence is not defensible.
+This is the publication gate. It reads the finished chain, the parity report, the load log, the failure drill, the runbook, and the five real captures, and produces the public repo and the case study. Nothing downstream depends on it in code, but every portfolio claim depends on it being honest. If the story is wrong here, the earlier engineering is still real, but the evidence is not defensible.
 
 ### 📈 What changes when it passes
 
-A public URL resolves, `PROJECT DOCS: OK` passes, the Mermaid diagrams render, the secret and redaction scans are clean, and four real screenshots show lineage, a successful run, the parity gate, and the retry failure. The CV tracker, evidence ledger, catalog, and orchestration log point at the same evidence. This is where the pipeline becomes a portfolio artifact you can defend line by line.
+A public URL resolves, the Mermaid diagrams render, the secret and redaction scans are clean, and five real screenshots show lineage, a successful run, the parity gate, and the retry failure. This is where the pipeline becomes a portfolio artifact you can defend line by line.
 
 ### 📍 Where you are
 
-All build gates are green locally. The repository is still an unpublished scaffold in its documentation: the README says "scaffolded", there is no case study, no screenshots, and no public URL. This card publishes verified work. It does not rebuild models, relax parity, rerun the failure drill for a nicer result, or invent a story.
+**Completed (commit `fc21eed`; case study and screenshots in `5b6e1ff`).** All build gates were green locally. When this gate opened the documentation was still an unpublished scaffold: the README said "scaffolded", and there was no case study, no screenshots, and no public URL. This gate published the verified work and added the case study and screenshots. It did not rebuild models, relax parity, rerun the failure drill for a nicer result, or invent a story.
 
 ### ✅ What must already exist
 
@@ -1305,7 +1321,6 @@ test -f docs/load-log.md && echo "load log: present"
 | `docs/README.md`, `docs/guide.md` | Links to the case study and current commands |
 | `data/README.md`, `docs/data-dictionary.md` | Replace target-only wording with verified evidence links |
 | Public repo | `beanstream-orchestrated-elt`, independent and public |
-| CV records | `~/projects/CV/plan/project-tracker.md`, `evidence-ledger.md`, `orchestration-log.md` |
 
 ### 📥 Input contract
 
@@ -1340,7 +1355,7 @@ Follow the arc: **manual chain → operational pain → asset contract → sched
 
 **Screenshots**
 
-Exactly four real PNGs:
+Exactly five real PNGs — four contract shots plus the supplementary retry-detail shot:
 
 | File | Must show | Must not show |
 |---|---|---|
@@ -1348,6 +1363,7 @@ Exactly four real PNGs:
 | `02-successful-run.png` | A successful run with five materializations | Credentials, account details, project ID |
 | `03-parity-gate.png` | 6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate keys | Edited baseline, invented values |
 | `04-retry-failure.png` | The injected failure, retries, final `FAILURE`, and the clean recovery | Faked retries, fabricated logs |
+| `04b-retry-failure-detail.png` | RUN B's attempt detail: attempts #2–#3, `Exceeded max_retries of 2`, `RUN_FAILURE` | Faked retries, fabricated timestamps, unredacted paths |
 
 Use the real UI/terminal; do not draw a mockup. Crop and redact before saving. If a screenshot cannot be captured, leave the slot pending and stop; do not publish a fake or placeholder.
 
@@ -1359,14 +1375,10 @@ Use the real UI/terminal; do not draw a mockup. Crop and redact before saving. I
 - Evidence links: lineage, run, parity, retry drill, runbook, public URL.
 - Status log entry for publication.
 
-**Public repo and CV records**
+**Public repo**
 
 - Public repo `beanstream-orchestrated-elt`, independent, MIT 2026, no secrets, no `.env`, no build caches, no duplicate P02/P03 copy.
 - P02 and P03 links from the README and/or case study.
-- `~/projects/CV/plan/project-tracker.md`: update the P04 row; do not add a duplicate.
-- `~/projects/CV/plan/evidence-ledger.md`: public URL → evidence → CV claim.
-- `~/projects/CV/plan/orchestration-log.md`: append the closeout entry.
-- `python3 ~/projects/CV/tools/doc_sync.py` prints `DOC SYNC: OK`.
 
 ### 🪜 Steps
 
@@ -1387,20 +1399,19 @@ Use the real UI/terminal; do not draw a mockup. Crop and redact before saving. I
 
 3. Write `CASE-STUDY.md` with the required arc and real details. Use the actual failure drill; do not invent an outage.
 
-4. Capture the four screenshots with the real UI/terminal. Crop and redact project IDs, tokens, emails, and local paths. Write `screenshots/README.md` with provenance and redactions. A screenshot is evidence, not decoration: if it is not from a real run, the claim it supports is not real either.
+4. Capture the five screenshots with the real UI/terminal. Crop and redact project IDs, tokens, emails, and local paths. Write `screenshots/README.md` with provenance and redactions. A screenshot is evidence, not decoration: if it is not from a real run, the claim it supports is not real either.
 
-   **Expected:** four readable PNGs, each backed by a real run, with no leaked project ID or contact. If any capture is missing, stop and leave it pending.
+   **Expected:** five readable PNGs, each backed by a real run, with no leaked project ID or contact. If any capture is missing, stop and leave it pending.
 
 5. Run the documentation and diagram gates:
 
    ```bash
-   python3 ~/projects/CV/tools/check_project_docs.py ~/projects/beanstream-orchestrated-elt
    mermaid-lint README.md --render
    mermaid-lint docs/guide.md --render
    mermaid-lint docs/data-dictionary.md --render
    ```
 
-   **Expected:** `PROJECT DOCS: OK`; every Mermaid diagram renders with no parse or render error. Fix every error; do not waive a missing section, broken link, missing caption, or fake screenshot warning.
+   **Expected:** every Mermaid diagram renders with no parse or render error, and every internal link and anchor resolves. Fix every error; do not waive a missing section, broken link, missing caption, or fake screenshot warning.
 
 6. Stage the repo, then run the secret and redaction checks before committing. The scans run before the commit because a secret pushed once is already public; redacting after publication is too late.
 
@@ -1447,33 +1458,17 @@ Use the real UI/terminal; do not draw a mockup. Crop and redact before saving. I
 
    **Expected:** the commit succeeds; `gh repo view` returns `"visibility":"PUBLIC"` and the URL `https://github.com/malikb0/beanstream-orchestrated-elt`. If the repo already exists, add the remote and push instead of creating a duplicate. Do not force-push. Open the public URL in a private window and check that the README, images, and predecessor links render.
 
-8. Update the CV records with the real public evidence:
-
-   - `~/projects/CV/plan/project-tracker.md`: update the P04 row.
-   - `~/projects/CV/plan/evidence-ledger.md`: add the public URL → evidence → CV claim entry.
-   - `~/projects/CV/plan/project-catalog.md`: update the P04 row to Published only if the public URL resolves.
-   - `~/projects/CV/plan/orchestration-log.md`: append the closeout entry; do not rewrite history.
-   - Record the milestone in `~/projects/CV/plan/progress.md` and `~/projects/CV/plan/studio-log.md`.
-   - Run the sync validator:
-     ```bash
-     python3 ~/projects/CV/tools/doc_sync.py
-     ```
-     **Expected:** `DOC SYNC: OK`.
-
 ### 🏁 Definition of done
 
 - [ ] README, STATUS, guide, data README, and data dictionary match the real assets and results.
 - [ ] The result table uses measured values only where the evidence exists.
 - [ ] The parity report, runbook, failure drill, and load log are linked.
 - [ ] `CASE-STUDY.md` exists with the real arc.
-- [ ] Four real screenshots exist with provenance and redactions.
-- [ ] `check_project_docs.py` prints `PROJECT DOCS: OK`.
-- [ ] All Mermaid diagrams render.
+- [ ] Five real screenshots exist with provenance and redactions.
+- [ ] All Mermaid diagrams render and every internal link resolves.
 - [ ] The secret scan and redaction checks are clean.
 - [ ] The public repo is `PUBLIC` and the URL resolves.
 - [ ] P02 and P03 are linked; no predecessor repo was edited.
-- [ ] The CV tracker, evidence ledger, catalog, and orchestration log are current.
-- [ ] `doc_sync.py` prints `DOC SYNC: OK`.
 - [ ] No production deployment, real alert, or CI run is claimed without evidence.
 
 ### 🛑 Stop conditions
@@ -1490,6 +1485,6 @@ Stop if any of these is true:
 
 ### 📬 Handoff
 
-Post the public URL, the docs gate output, the Mermaid results, the secret-scan output, the four screenshot files with captions, the case study link, and the CV tracker/evidence-ledger entries. State exactly which claims are supported by which evidence.
+Post the public URL, the docs gate output, the Mermaid results, the secret-scan output, the four screenshot files with captions, and the case study link. State exactly which claims are supported by which evidence.
 
-**Next:** no later card. Append the postmortem and tuning note in the CV repo, update the tracker and evidence ledger, and run `doc_sync.py` before closing the project.
+**Next:** no later card.

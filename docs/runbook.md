@@ -6,7 +6,7 @@
 > handover. Everything here is local development only: there is no
 > production deployment, no real notification channel, and no SLA.
 
-## Prerequisites
+## 📋 Prerequisites
 
 - P02 container `beanstream-dbt-postgres-1` running (start it from the P02
   checkout); `make check` must pass (marts 40/12/4/362/270 = 688 rows).
@@ -20,7 +20,7 @@
 - Run commands use the repo venv and the module form
   (`.venv/bin/dagster ... -m orchestration.definitions`).
 
-## Normal run
+## ▶️ Normal run
 
 ```bash
 export BQ_PROJECT="$(gcloud config get-value project)"
@@ -39,7 +39,7 @@ dry-run record to `data/notifications/run_<run_id>.json` (see
 downstream level). If you select fewer levels, `notify` is not reached
 and no record is written — that is correct behaviour, not a bug.
 
-## Schedule (daily 06:00 Asia/Karachi, stopped by default)
+## 🗓️ Schedule (daily 06:00 Asia/Karachi, stopped by default)
 
 The schedule `beanstream_daily` runs the full five-asset job
 (`beanstream_elt_job`) every day at 06:00 `Asia/Karachi`, per
@@ -73,7 +73,7 @@ information appears in the UI on the Schedules page.
 - After resuming for a demo, stop it again when done. The default state
   you should always leave the repository in is **stopped**.
 
-## Failure drill (deliberate failure injection)
+## 🛑 Failure drill (deliberate failure injection)
 
 Purpose: prove the retry policy and the failure path once, on purpose,
 instead of discovering them during an incident. The `P04_FAIL_STAGE` hook
@@ -112,7 +112,7 @@ What each outcome means:
 Recorded evidence for the 2026-12-11 drills (run IDs, attempt counts,
 timestamps, recovery, parity-no-retry proof): `docs/failure-drills.md`.
 
-## Recovery
+## ♻️ Recovery
 
 ```bash
 unset P04_FAIL_STAGE
@@ -127,7 +127,7 @@ injected) failure persists after retries, the asset's error names the
 stage, the command, and the exit code — fix the cause, then rerun; never
 "fix" it by loosening the parity targets.
 
-## When parity fails
+## 🚨 When parity fails
 
 `parity_gate` has NO retry: a mismatch is deterministic — retrying would only
 reproduce the wrong number. Investigate the named metric (cloud vs target)
@@ -137,7 +137,8 @@ defect is fixed. **No notification is written for a parity failure**:
 receive a success message the run did not earn. See `docs/run-contract.md`
 (Failure Semantics) and `docs/failure-drills.md`.
 
-## Notification behaviour
+<a id="notification-behaviour"></a>
+## 📣 Notification behaviour
 
 `notify` is a **local dry-run** — it is the last station of the chain and
 runs only after `parity_gate` succeeds. It:
@@ -158,7 +159,7 @@ result — the gate's verdict stands; only the record is missing. The record
 is the proof the notification contract works: read it after every run
 (`ls -1 data/notifications | tail`).
 
-## BigQuery sandbox expiry
+## ⏳ BigQuery sandbox expiry
 
 The BigQuery project used here is a **sandbox** (free tier, no billing —
 verified by the project owner). Sandboxes expire (60 days); when the
@@ -174,7 +175,7 @@ sandbox expires or is deleted:
   expired sandbox; that would change the cost contract of this portfolio
   project. Escalate to the cloud owner role instead.
 
-## Evidence locations
+## 📂 Evidence locations
 
 | Evidence | Location | Tracked? |
 |---|---|---|
@@ -187,7 +188,7 @@ sandbox expires or is deleted:
 | Run contract | `docs/run-contract.md` | yes |
 | Dagster run history / schedule state | `dagster_home/` (when using a persistent instance) | no (gitignored) |
 
-## Escalation roles
+## 📞 Escalation roles
 
 Roles, not personal contacts — no individual is named or contactable
 through this repository.
@@ -204,7 +205,7 @@ the project maintainer through the repository's issue tracker. Do not
 work around a parity failure, and do not enable the schedule as a
 "quick fix" for a missed run — run the chain manually instead.
 
-## Handover
+## 🤝 Handover
 
 What a new operator needs to run this pipeline:
 

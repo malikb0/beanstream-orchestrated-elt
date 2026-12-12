@@ -1,22 +1,22 @@
 # Run Contract — BeanStream Orchestrated ELT
 
-> **Status:** design contract only. Every asset, the schedule, and the notification below are `pending` — none is implemented as of Task 1.
+> **Status:** implemented and verified. Every asset, the schedule, and the notification below are built and exercised end-to-end; [STATUS.md](../STATUS.md) owns the live state.
 
-## Purpose
+## 🧭 Purpose
 
 This document defines the operational contract for a five-asset orchestration chain that moves verified marts from P02 (PostgreSQL) through P03 (BigQuery cloud copy) to P04 (local orchestration and parity validation). The chain ends with a hard parity gate: if local counts or KPIs disagree with BigQuery, the run fails immediately. This is not an optional warning; it is a deterministic check for data integrity across environments, and any mismatch must be investigated before downstream consumption.
 
-## Asset Graph
+## 🕸️ Asset Graph
 
 | Asset key | Upstream | P04 owns | Input | Output | On failure | Status |
 |---|---|---|---|---|---|---|
-| dbt_build | P02 container (beanstream-dbt-postgres-1) and dbt project | Invoking the build command, recording exit code and metadata | Read-only access to PostgreSQL 16 via Docker host port 5434 | Exit code (0 = success) and test result 95/95 | Fail the run; no export | `pending` |
-| export_marts | dbt_build | CSV files, manifest export, filesystem write | Five marts in PostgreSQL (marts.dim_customer, dim_product, dim_channel, dim_date, fct_sales) + dbt project root | data/export/*.csv and data/export/manifest.json | Fail the run; no load | `pending` |
-| bq_load | export_marts | BigQuery dataset creation and typed table loading via the `bq` CLI | CSV files and manifest from export; explicit schemas in bq/schemas/ | Five BigQuery tables in dataset beanstream_marts (US) | Fail the run; no parity | `pending` |
-| parity_gate | bq_load | KPI aggregation, count verification, FK orphan checks, duplicate-PK checks | Local target counts from export + cloud table metadata and sample aggregates | docs/parity-report.md, data/parity/cloud_kpis.csv, and exit code (0 = pass) | Fail the run; no notification | `pending` |
-| notify | parity_gate | Local dry-run record only | Run ID (Dagster-generated), status, parity summary counts and KPIs | data/notifications/run_<run_id>.json | Fail the run; keep all evidence intact | `pending` |
+| dbt_build | P02 container (beanstream-dbt-postgres-1) and dbt project | Invoking the build command, recording exit code and metadata | Read-only access to PostgreSQL 16 via Docker host port 5434 | Exit code (0 = success) and test result 95/95 | Fail the run; no export | `implemented` |
+| export_marts | dbt_build | CSV files, manifest export, filesystem write | Five marts in PostgreSQL (marts.dim_customer, dim_product, dim_channel, dim_date, fct_sales) + dbt project root | data/export/*.csv and data/export/manifest.json | Fail the run; no load | `implemented` |
+| bq_load | export_marts | BigQuery dataset creation and typed table loading via the `bq` CLI | CSV files and manifest from export; explicit schemas in bq/schemas/ | Five BigQuery tables in dataset beanstream_marts (US) | Fail the run; no parity | `implemented` |
+| parity_gate | bq_load | KPI aggregation, count verification, FK orphan checks, duplicate-PK checks | Local target counts from export + cloud table metadata and sample aggregates | docs/parity-report.md, data/parity/cloud_kpis.csv, and exit code (0 = pass) | Fail the run; no notification | `implemented` |
+| notify | parity_gate | Local dry-run record only | Run ID (Dagster-generated), status, parity summary counts and KPIs | data/notifications/run_<run_id>.json | Fail the run; keep all evidence intact | `implemented` |
 
-## Boundaries
+## 🚧 Boundaries
 
 **P04 owns:**
 - Invoking commands in a reproducible local environment
@@ -38,7 +38,7 @@ This document defines the operational contract for a five-asset orchestration ch
 
 What is not owned: Any transform logic inside marts (belongs to P02), any cloud infrastructure provisioning or IAM policy management (outside this repo's scope). This contract deliberately names the read-only boundary so that no later task silently assumes ownership of an upstream project.
 
-## Data Contracts
+## 📜 Data Contracts
 
 ### Five Marts — Source Facts from P02
 | Mart | Grain | Key | Rows | Columns |
@@ -67,7 +67,7 @@ These six numbers are the reconciliation baseline; any deviation must be investi
 - Orphan checks (four): zero rows in fct_sales.date_id, fct_sales.customer_id, fct_sales.product_id, and fct_sales.channel_id that do not exist in their respective dimension tables dim_date, dim_customer, dim_product, and dim_channel (counts only; no null propagation).
 - Duplicate PK checks (five): dim_customer.customer_id, dim_product.product_id, dim_channel.channel_id, dim_date.date_id, and fct_sales.order_item_id must each appear exactly once. Any violation fails the run.
 
-## Reconciliation
+## ⚖️ Reconciliation
 
 The parity gate validates these five counts, six KPIs, four orphan checks, and five duplicate-PK checks against BigQuery's cloud tables after load. A mismatch is a hard failure — it signals either a data defect (wrong grain, stale table), a logic error in the export/load path, or an environment drift that must be fixed before any business decision is made.
 
@@ -79,13 +79,13 @@ The parity gate validates these five counts, six KPIs, four orphan checks, and f
 | Duplicate PK checks (5 marts) | 5 |
 | Total | 20 |
 
-## Retry Policy
+## 🔁 Retry Policy
 
 - dbt_build, export_marts, and bq_load: up to 2 retries, with a 30-second delay between attempts. These three steps involve transient network or filesystem conditions that may resolve on retry.
 - parity_gate: no retries. A mismatch is deterministic — the data or logic disagrees — so repeating the same check only delays detection and risks masking a real defect as "retry noise".
 - notify: at most 1 retry for local filesystem write failures. The notification itself has no downstream impact if it fails once, but evidence must be preserved.
 
-## Failure Semantics
+## 🛑 Failure Semantics
 
 | What happens | Consequence |
 |---|---|
@@ -99,13 +99,13 @@ What stops the chain: parity_gate is the final gate. If it passes, the run succe
 
 What is safe to rerun: dbt_build, export_marts, and bq_load are safe to rerun after a transient failure because each rebuilds or overwrites its own output. parity_gate is safe to rerun only after the underlying data, export, or load defect is fixed. notify may be rerun to rewrite the local dry-run record.
 
-## Schedule Intent
+## 🗓️ Schedule Intent
 
 - Frequency: once per day at 06:00 Asia/Karachi (UTC+5)
 - Environment: local development only — this is not a production SLA; schedules are stopped by default in Dagster and started manually when needed
 - Timezone handling: all timestamps recorded in UTC, converted to Asia/Karachi for human-readable reporting only
 
-## Notification Contract
+## 📣 Notification Contract
 
 Notifications are local dry-run records only. No email, Slack webhook, or external channel is configured.
 
@@ -120,7 +120,7 @@ Notifications are local dry-run records only. No email, Slack webhook, or extern
 
 The local record proves the notification contract works without storing credentials or sending real messages.
 
-## Run Metadata — Observability Fields
+## 🔍 Run Metadata — Observability Fields
 
 Every asset must append these fields to its run metadata so that operators and analysts can trace a failure back to an exact command, environment snapshot, and evidence path:
 
@@ -134,7 +134,7 @@ Every asset must append these fields to its run metadata so that operators and a
 | exit_code | Integer; null for non-command assets like notify |
 | evidence_path | Repository-relative subpath, or a `~/projects/...` path, for logs, CSVs, manifests, and parity reports generated by this asset |
 
-## Out of Scope
+## 🚫 Out of Scope
 
 - Production deployment (Docker Compose production stack, Kubernetes jobs, cloud-native scheduling)
 - Real alerting channels (email SMTP credentials, Slack webhook URLs, PagerDuty integrations)
@@ -143,7 +143,7 @@ Every asset must append these fields to its run metadata so that operators and a
 - New transforms beyond the five verified marts documented in P02
 - Claims about scale handling; this contract assumes batch processing at current volume levels only
 
-## Open Questions
+## ❓ Open Questions
 
 | Question | Default (if not confirmed) |
 |---|---|

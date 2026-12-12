@@ -43,16 +43,7 @@ The data is synthetic and contains no real people. The code is MIT, 2026; the da
 
 ## 📊 Row counts
 
-Five marts, 688 rows in total. These counts are reconciliation targets inherited from P02/P03 — and they are now measured P04 results as well: the BigQuery load verified them in the cloud ([docs/load-log.md](../docs/load-log.md)), and the parity gate re-verified them together with all six KPIs ([docs/parity-report.md](../docs/parity-report.md)).
-
-| Table | Grain | Expected rows |
-|---|---|---:|
-| `dim_customer` | one customer | 40 |
-| `dim_product` | one product | 12 |
-| `dim_channel` | one channel | 4 |
-| `dim_date` | one day | 362 |
-| `fct_sales` | one order line | 270 |
-| **Total** | **five marts** | **688** |
+Per-table row counts and the five-mart total are owned by the [data dictionary](../docs/data-dictionary.md), which also records grain and keys; this folder does not duplicate them. The measured proof of those counts is the BigQuery load ([docs/load-log.md](../docs/load-log.md)) and the parity gate ([docs/parity-report.md](../docs/parity-report.md)).
 
 ## 🔐 Licence and privacy
 

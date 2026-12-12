@@ -5,7 +5,7 @@ BigQuery Sandbox dataset `beanstream_marts` (location `US`) with explicit typed
 schemas and `--replace`. The project id is supplied only through the `BQ_PROJECT`
 environment variable and is redacted here as `$BQ_PROJECT`; it is never committed.
 
-## Run summary
+## 📊 Run summary
 
 | Item | Value |
 |---|---|
@@ -19,7 +19,7 @@ environment variable and is redacted here as `$BQ_PROJECT`; it is never committe
 | Rows total | 688 |
 | Billing | BigQuery Sandbox — no billing account attached |
 
-## Preflight
+## 🚦 Preflight
 
 - `bq --project_id="$BQ_PROJECT" query --use_legacy_sql=false --format=csv "SELECT 1 AS ok"` → `ok` / `1` (CLI installed and authenticated).
 - Billing check: `gcloud billing projects describe "$BQ_PROJECT"` returns `SERVICE_DISABLED` / no permission — the Cloud Billing API is not enabled and no billing account is attached. This is the Sandbox-only state required by the task; the load proceeded.
@@ -27,7 +27,7 @@ environment variable and is redacted here as `$BQ_PROJECT`; it is never committe
 - Local export: `data/export/manifest.json` validates at 5 tables / 688 rows; the five CSVs are present.
 - `make check` → `40/12/4/362/270 (688 total)`, `RESULT: READY FOR TASK 1`.
 
-## Commands run
+## 💻 Commands run
 
 ```bash
 # 1. Create/reuse the US dataset and load the five marts (dimensions first, fact last).
@@ -49,7 +49,7 @@ bq --project_id="$BQ_PROJECT" show --schema --format=prettyjson "$BQ_PROJECT:bea
 bq --project_id="$BQ_PROJECT" show --schema --format=prettyjson "$BQ_PROJECT:beanstream_marts.fct_sales"
 ```
 
-## Count results (cloud tables)
+## 🔢 Count results (cloud tables)
 
 | table_name | row_count | expected | match |
 |---|---:|---:|---|
@@ -61,7 +61,7 @@ bq --project_id="$BQ_PROJECT" show --schema --format=prettyjson "$BQ_PROJECT:bea
 
 Total: **688**. Each name/value pair was checked, not only the sequence.
 
-## Schema check (types on the loaded tables)
+## 🧬 Schema check (types on the loaded tables)
 
 `bq show --schema` reports the canonical BigQuery type names. `INTEGER` is the
 synonym of `INT64` and `BOOLEAN` is the synonym of `BOOL`; the schema files under
@@ -96,7 +96,7 @@ quantities are integer, dates are `DATE`, and `is_weekend` is boolean.
 Spot-checks: `dim_date.month_start` = `DATE`, `dim_date.full_date` = `DATE`,
 `dim_date.is_weekend` = `BOOL` (BOOLEAN), `dim_customer.signup_date` = `DATE`.
 
-## Second-load (rerun-safety) proof
+## 🔁 Second-load (rerun-safety) proof
 
 `bash scripts/load_marts.sh` was run a second time. The script reused the `US`
 dataset and reloaded every table with `--replace` (overwrite, never append). The
@@ -113,7 +113,7 @@ count query was repeated afterwards and returned the identical results:
 Counts are unchanged — no duplicates, no appends. `--replace` is what makes the
 load rerun-safe.
 
-## Dagster chain evidence
+## ⛓️ Dagster chain evidence
 
 `dagster asset materialize -m orchestration.definitions --select "dbt_build++"`
 materialized the three-asset chain in one run:
@@ -127,7 +127,8 @@ materialized the three-asset chain in one run:
 Note on the select expression: in Dagster 1.13.28 each `+` adds one downstream
 level, so `dbt_build+` resolves to `{dbt_build, export_marts}` only; `dbt_build++`
 resolves to the full three-asset chain `{dbt_build, export_marts, bq_load}` and was
-used here. (`parity_gate`/`notify` are still Task 2 skeletons and are out of scope.)
+used here. (`parity_gate` and `notify` came later in Tasks 6 and 8; this Task 5 run
+proved the load chain.)
 
 The `bq_load` asset attaches dataset, location, per-table counts, `rows_total`
 (688), and the load-log path as asset metadata via `context.add_asset_metadata`
@@ -135,7 +136,7 @@ The `bq_load` asset attaches dataset, location, per-table counts, `rows_total`
 load output to `data/runs/bq_load/<run_id>.log` (gitignored). It raises if
 `BQ_PROJECT` is unset or the load script exits non-zero.
 
-## Failure proof
+## 🧯 Failure proof
 
 With `BQ_PROJECT` unset, `bash scripts/load_marts.sh` prints
 `BQ_PROJECT is not set. Export the target BigQuery project id in your shell ...`
@@ -143,7 +144,7 @@ and exits 1. The `bq_load` asset likewise fails the run with a clear
 `RuntimeError` (`environment variable BQ_PROJECT is not set ...`) rather than
 passing silently. `bash -n scripts/load_marts.sh` passes.
 
-## Sandbox expiry note
+## ⏳ Sandbox expiry note
 
 This project is BigQuery **Sandbox**: it has no billing account attached, and
 Sandbox tables expire **60 days** after creation. The `beanstream_marts` tables

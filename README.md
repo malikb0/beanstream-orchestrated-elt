@@ -1,6 +1,6 @@
 # BeanStream Orchestrated ELT
 
-Schedule and observe the tested BeanStream chain — `dbt build → export marts → BigQuery load → parity gate → notify` — in a local Dagster instance, with retries, run history, a hard parity gate, and a runbook. This repository is **build complete**: all five stations are wired, the full chain passes end-to-end with a hard parity gate (6/6 KPIs, 5/5 counts), and only publication (Task 9) remains.
+Schedule and observe the tested BeanStream chain — `dbt build → export marts → BigQuery load → parity gate → notify` — in a local Dagster instance, with retries, run history, a hard parity gate, and a runbook. This repository is **build complete and published**: all five stations are wired, the full chain passes end-to-end over the 688-row contract with a hard parity gate (6/6 KPIs, 5/5 counts), and the public repo is live at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt).
 
 [![Dagster](https://img.shields.io/badge/Dagster-local-654FF0)](https://dagster.io/)
 [![dbt](https://img.shields.io/badge/dbt-1.12.6-FF694A)](https://www.getdbt.com/)
@@ -11,7 +11,13 @@ Schedule and observe the tested BeanStream chain — `dbt build → export marts
 
 > **Original work.** An independent Dagster orchestration learning project over the synthetic BeanStream retailer (2024, seed 42). It builds on the published [P02 dbt project](https://github.com/malikb0/beanstream-dbt) and the [P03 cloud warehouse lift](https://github.com/malikb0/beanstream-cloud-warehouse). No client data, employer code, or vendor affiliation.
 
-**Jump to:** [Why this project exists](#why) · [Architecture](#architecture) · [A run, start to finish](#run) · [Data model](#data-model) · [Quickstart](#quickstart) · [Result or contract](#contract) · [Status](#status) · [Data](#data) · [What is inside](#inside) · [Decisions](#decisions) · [Limits](#limits) · [What I would do next](#next) · [Pending evidence](#pending-evidence) · [Documentation map](#documentation-map) · [Licence](#licence)
+> **Social preview:** [`assets/og-orchestrated-elt.png`](assets/og-orchestrated-elt.png) — the 1200×630 Open Graph card for this repository.
+
+![Architecture poster: the five stations on one line — dbt_build, export_marts, bq_load, parity_gate, notify — with the parity gate marked as a hard gate](assets/poster-orchestration.png)
+
+*Caption: the five-station line, drawn to the project's visual tokens. Orange marks the parity gate, the only go/no-go moment; green marks the PASS verdict. The notifier sits downstream of the gate, so a failed parity cannot announce success. Source: [`assets/poster-orchestration.svg`](assets/poster-orchestration.svg).*
+
+**Jump to:** [Why this project exists](#why) · [Architecture](#architecture) · [A run, start to finish](#run) · [Data model](#data-model) · [Quickstart](#quickstart) · [Result or contract](#contract) · [Status](#status) · [Data](#data) · [What is inside](#inside) · [Decisions](#decisions) · [Limits](#limits) · [What I would do next](#next) · [Documentation map](#documentation-map) · [Licence](#licence)
 
 <a id="why"></a>
 ## 🧠 Why this project exists
@@ -61,10 +67,6 @@ The pipeline is deliberately split into five assets:
 
 The chain is intentionally linear: a later asset never runs on a failed earlier asset, and the notifier cannot announce success before the parity gate passes.
 
-![Live Dagster lineage: the five-asset graph in dependency order, with the notifier downstream of the parity gate](screenshots/01-dagster-lineage.png)
-
-*Caption: the same graph as it actually appears in Dagster — the edge into `notify` runs out of the parity gate, so a failed parity can never announce success.*
-
 <a id="run"></a>
 ## 🎬 A run, start to finish
 
@@ -87,110 +89,18 @@ A failed station stops the line: downstream assets do not run, so a half-finishe
 <a id="data-model"></a>
 ## 🔗 Data model
 
-```mermaid
-erDiagram
-    dim_customer ||--o{ fct_sales : "customer_id"
-    dim_product  ||--o{ fct_sales : "product_id"
-    dim_channel  ||--o{ fct_sales : "channel_id"
-    dim_date     ||--o{ fct_sales : "date_id"
-
-    dim_customer {
-        INT64 customer_id PK
-        STRING full_name
-        STRING email
-        STRING city
-        STRING country
-        DATE signup_date
-    }
-    dim_product {
-        INT64 product_id PK
-        STRING product_name
-        STRING category
-        NUMERIC unit_price
-    }
-    dim_channel {
-        INT64 channel_id PK
-        STRING channel
-    }
-    dim_date {
-        INT64 date_id PK
-        DATE full_date
-        INT64 year
-        INT64 quarter
-        INT64 month
-        STRING month_name
-        INT64 day
-        INT64 day_of_week
-        STRING day_name
-        BOOL is_weekend
-        DATE month_start
-    }
-    fct_sales {
-        INT64 order_item_id PK
-        INT64 order_id
-        INT64 date_id FK
-        INT64 customer_id FK
-        INT64 product_id FK
-        INT64 channel_id FK
-        STRING order_status
-        INT64 quantity
-        NUMERIC unit_price
-        NUMERIC line_amount
-    }
-```
-
-*Caption: four dimensions surround one fact at order-line grain. `fct_sales` joins `dim_customer` on `customer_id`, `dim_product` on `product_id`, `dim_channel` on `channel_id`, and `dim_date` on `date_id`. `order_id` is a degenerate dimension and is never joined.*
-
-*Cardinality legend: `||--o{` means one-to-zero-or-many; `}o--||` is the same relationship read from the fact side as zero-or-many-to-one. The customer relationship is zero-or-many because one of the 40 customers has no orders.*
+Four dimensions — `dim_customer`, `dim_product`, `dim_channel`, and `dim_date` — describe one fact, `fct_sales`, at order-line grain. `order_id` is a degenerate dimension and is never joined. The grain, keys, columns, ERD, sample rows, and KPI formulas live in [docs/data-dictionary.md](docs/data-dictionary.md).
 
 <a id="quickstart"></a>
 ## 🚀 Quickstart
 
-### Install dependencies (one time)
-
-Create the local virtual environment and install the pinned requirements:
-
 ```bash
 cd ~/projects/beanstream-orchestrated-elt
-make setup
+make setup    # one-time: create .venv and install requirements
+make check    # verify repo, Python, Dagster, the P02 container, and the 688-row marts
 ```
 
-`make setup` creates `.venv/` (git-ignored), upgrades pip, and installs `requirements.txt`. It is safe to re-run. Manual equivalent: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`.
-
-### Check the environment
-
-The health check confirms the repository, Python, the Dagster import, the P02 dbt venv, Docker, the running P02 container, the mart counts at 688 rows, and the BigQuery CLI.
-
-```bash
-cd ~/projects/beanstream-orchestrated-elt
-make check
-```
-
-Expected output after `make setup`, when P02 is running and `bq` is not installed yet:
-
-```text
-[1/8] repo root                 PASS
-[2/8] python3                   PASS
-[3/8] Dagster                   PASS  project .venv
-[4/8] dbt (P02 venv)            PASS  P02 venv
-[5/8] docker CLI                PASS  on PATH
-[6/8] P02 Postgres              PASS  beanstream-dbt-postgres-1 running
-[7/8] marts row counts          PASS  40/12/4/362/270 (688 total)
-[8/8] BigQuery CLI (bq)         WARN  install before Task 5
-RESULT: READY FOR TASK 1 — write the run contract
-```
-
-After `make setup`, step 3 is `PASS` from the project `.venv`. A `WARN` is a tool needed later, not a Task 1 failure. If you skip `make setup`, step 3 is `WARN` and Task 2 cannot start. If P02's dbt venv is missing, step 4 is `WARN`; `bq` stays `WARN` until Task 5. The health check never prints an absolute home path.
-
-```bash
-cd ~/projects/beanstream-dbt && make up      # start the P02 container if it is down
-cd ~/projects/beanstream-orchestrated-elt
-make check                                   # re-run the health check
-```
-
-Then open [TASKS.md](TASKS.md) for Task 9 (screenshots, case study, publication). For setup, recovery, and troubleshooting, use [docs/guide.md](docs/guide.md).
-
-**Honest note:** all five stations are wired and verified end-to-end. `dagster dev -w workspace.yaml` loads a real code location with the five-asset graph (Task 2); `dbt_build` materializes P02's tested build (Task 3, 95/95); `export_marts` writes the five CSVs and checksum manifest (Task 4, 688 rows); `bq_load` loads five typed tables into BigQuery `beanstream_marts` (Task 5); `parity_gate` compares cloud against local marts and passed 6/6 KPIs and 5/5 counts (Task 6); retries and failure drills are recorded (Task 7); and the schedule, dry-run notifier, and runbook complete the operable story (Task 8). The case study is written ([CASE-STUDY.md](CASE-STUDY.md)), the screenshots are captured ([screenshots/README.md](screenshots/README.md)), and Task 9 is complete — the repo is public at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt).
+For first run, everyday commands, reset/rebuild, change recipes, and troubleshooting, read [docs/guide.md](docs/guide.md).
 
 <a id="contract"></a>
 ## 🎯 Result or contract
@@ -199,46 +109,30 @@ Every station is measured: the table below mixes contracts with the results the 
 
 | Stage | Contract | Status |
 |---|---|---|
-| `dbt_build` | P02 `dbt build` exits 0 and records **95/95** checks with `ERROR=0` | `verified` — materializes 95/95, ERROR=0 in Dagster (Task 3) |
-| `export_marts` | Five CSVs plus `manifest.json`, **688 rows**, exact headers, PK order, ISO dates, lowercase booleans, 2-decimal money | `verified` — validator prints `manifest OK: 5 tables, 688 rows` (Task 4) |
-| `bq_load` | Dataset `beanstream_marts` in `US`, five typed tables at **40 / 12 / 4 / 362 / 270** | `verified` — five typed tables loaded; `dim_date.month_start` typed `DATE`, money `NUMERIC` (Task 5) |
-| `parity_gate` | **6/6** KPIs, **5/5** counts, four orphan checks at **0**, five duplicate-PK checks at **0**; fails the run on mismatch | `verified` — PASS 6/6, 5/5, 0, 0; deliberate mismatch → exit 1 (Task 6) |
-| `notify` | Local dry-run record with run ID, status, and parity summary; no real credentials | `verified` — dry-run record written for the full-chain run (Task 8) |
-| Retry drill | Three attempts on an injected transient failure, final `FAILURE`, then a clean recovery run | `done` — four drills recorded in `docs/failure-drills.md` (Task 7) |
-| Schedule | A local daily schedule with an explicit timezone, stopped by default | `done` — `beanstream_daily`, 06:00 Asia/Karachi, stopped by default (Task 8) |
-| Runbook | Normal run, failure, retry, recovery, BigQuery expiry, pause/resume | `done` — `docs/runbook.md` (Tasks 7–8) |
+| `dbt_build` | P02 `dbt build` exits 0 and records **95/95** checks with `ERROR=0` | `verified` — materializes 95/95, ERROR=0 in Dagster |
+| `export_marts` | Five CSVs plus `manifest.json`, **688 rows**, exact headers, PK order, ISO dates, lowercase booleans, 2-decimal money | `verified` — validator prints `manifest OK: 5 tables, 688 rows` |
+| `bq_load` | Dataset `beanstream_marts` in `US`, five typed tables at **40 / 12 / 4 / 362 / 270** | `verified` — five typed tables loaded; `dim_date.month_start` typed `DATE`, money `NUMERIC` |
+| `parity_gate` | **6/6** KPIs, **5/5** counts, four orphan checks at **0**, five duplicate-PK checks at **0**; fails the run on mismatch | `verified` — PASS 6/6, 5/5, 0, 0; deliberate mismatch → exit 1 |
+| `notify` | Local dry-run record with run ID, status, and parity summary; no real credentials | `verified` — dry-run record written for the full-chain run |
+| Retry drill | Three attempts on an injected transient failure, final `FAILURE`, then a clean recovery run | `done` — four drills recorded in `docs/failure-drills.md` |
+| Schedule | A local daily schedule with an explicit timezone, stopped by default | `done` — `beanstream_daily`, 06:00 Asia/Karachi, stopped by default |
+| Runbook | Normal run, failure, retry, recovery, BigQuery expiry, pause/resume | `done` — `docs/runbook.md` |
 
-The inherited reconciliation targets are **revenue 7,261.50**, **99 orders**, **448 units**, **AOV 73.35**, **cancellation 0.1750**, and **39 customers with orders**. They are verified in P02/P03; P04 reproduced them through its own gate: **6/6 PASS**.
+The six KPI targets and the values P04 reproduced are owned by [docs/data-dictionary.md](docs/data-dictionary.md) and proven in [docs/parity-report.md](docs/parity-report.md); the gate returned **6/6 PASS**.
 
 <a id="status"></a>
 ## ✅ Status
 
-**Build complete. Tasks 1–8 done. The full five-asset chain is verified end-to-end with parity PASS. Publication (Task 9) pending.** The authoritative state file is [STATUS.md](STATUS.md).
-
-- The run contract (Task 1), the five-asset Dagster skeleton (Task 2, commit `4b61685`), `dbt_build` (Task 3, `c79131b`), `export_marts` (Task 4, `c59bf4f`), `bq_load` with typed schemas (Task 5, `f84ed68`), `parity_gate` (Task 6, `e2c29e5`), retries and failure drills (Task 7, `35e619a`), and the schedule, notifier, and runbook (Task 8, `d1a4c0f`) all exist.
-- A full-chain Dagster run materialized all five assets succeeded on first attempt; the parity gate returned **PASS — 6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate PKs**, and the notifier wrote a dry-run record. The 688 rows and 95 checks are inherited P02 facts that the chain reproduces inside Dagster.
-- A deliberate parity mismatch made the gate exit 1, so the hard stop is proven, not assumed.
-- Task 9 is **complete**: the case study is written, five real screenshots are captured with provenance, and the repo is public at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt) (2026-12-11).
-
-### Captured evidence
-
-Five real captures — lineage, successful run, parity gate, retry failure, retry detail — with date, command, and redaction notes in [screenshots/README.md](screenshots/README.md). The lineage shot appears in [Architecture](#architecture) and the successful-run shot in [A run, start to finish](#run); [CASE-STUDY.md](CASE-STUDY.md) embeds all five next to the claims they prove.
-
-See [STATUS.md](STATUS.md) for the implemented/pending split, blockers, and dated log.
+**Published and build-complete:** the full five-asset chain is verified end-to-end with parity PASS, and the repo is live at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt). The authoritative state, blockers, and dated log are in [STATUS.md](STATUS.md).
 
 <a id="data"></a>
 ## 🧪 Data
 
 The data is synthetic BeanStream data, 2024 only, seed 42. It is not real customer data and contains no real people.
 
-| Mart | Grain | Key | Rows |
-|---|---|---|---:|
-| `dim_customer` | one customer | `customer_id` | 40 |
-| `dim_product` | one product | `product_id` | 12 |
-| `dim_channel` | one channel | `channel_id` | 4 |
-| `dim_date` | one day | `date_id` | 362 |
-| `fct_sales` | one order line | `order_item_id` | 270 |
-| **Total** | **five marts** | | **688** |
+| Mart set | Rows | Contract owner |
+|---|---:|---|
+| Five marts | **688** (40 / 12 / 4 / 362 / 270) | [docs/data-dictionary.md](docs/data-dictionary.md) |
 
 Source: the P02 PostgreSQL 16 `marts` schema, reached through the running container `beanstream-dbt-postgres-1` with `docker exec`. Destination: BigQuery Sandbox dataset `beanstream_marts` in `US`, supplied by `BQ_PROJECT` at run time. Cancelled lines stay in `fct_sales`; every KPI except cancellation rate excludes `order_status = 'cancelled'`.
 
@@ -249,14 +143,14 @@ Read the columns, keys, relationships, sample rows, and KPI rules in [docs/data-
 
 | Path | What it owns | State |
 |---|---|---|
-| `orchestration/` | Dagster package: `assets.py`, `jobs.py`, `resources.py`, `definitions.py`, `schedules.py` | All five assets wired and verified (Tasks 2–8); `schedules.py` defines the stopped-by-default daily schedule |
+| `orchestration/` | Dagster package: `assets.py`, `jobs.py`, `resources.py`, `definitions.py`, `schedules.py` | All five assets wired and verified; `schedules.py` defines the stopped-by-default daily schedule |
 | `scripts/` | Health check, P02 SQL helper, dbt build wrapper, marts export, BigQuery load, parity gate | `check_env.sh`, `p02_psql.sh`, `dbt_build.sh`, `export_marts.sh`, `load_marts.sh`, and `parity_gate.sh` all ready |
 | `docs/` | Documentation hub, operator guide, data dictionary, glossary, run contract, load log, parity report, failure drills, runbook, build walkthrough | Ready |
 | `data/` | Generated export, parity, run, and notification artifacts | Gitignored generated records; the committed docs (`docs/parity-report.md`, `docs/failure-drills.md`, `docs/load-log.md`) carry the measured results |
-| `screenshots/` | Capture plan and provenance contract | Plan only; images arrive in Task 9 |
-| `sql/`, `bq/schemas/` | KPI parity SQL and the five typed BigQuery schemas | Implemented (Tasks 5–6) |
-| `Makefile` | `setup`, `check`, `tree`, and `docs-check` targets | Ready |
-| `dagster.yaml`, `workspace.yaml` | Local Dagster config | `workspace.yaml` wires the code location (Task 2); `dagster.yaml` is scaffold config |
+| `screenshots/` | Capture plan and provenance contract | Five real captures with provenance ([screenshots/README.md](screenshots/README.md)) |
+| `sql/`, `bq/schemas/` | KPI parity SQL and the five typed BigQuery schemas | Implemented |
+| `Makefile` | `setup`, `check`, and `tree` targets | Ready |
+| `dagster.yaml`, `workspace.yaml` | Local Dagster config | `workspace.yaml` wires the code location; `dagster.yaml` is scaffold config |
 | `requirements.txt` | Dagster, dbt, Postgres, BigQuery, and dotenv dependencies | Pin set; `make setup` installs |
 
 <a id="decisions"></a>
@@ -273,7 +167,6 @@ Read the columns, keys, relationships, sample rows, and KPI rules in [docs/data-
 <a id="limits"></a>
 ## ⚠️ Limits, stated honestly
 
-- **Build complete, not published.** All five stations are wired and verified; there is no screenshot or public URL yet (Task 9).
 - **688 rows is not a scale test.** It proves orchestration and contracts, not throughput, concurrency, or latency.
 - **Local Dagster only.** There is no production deployment, high availability, distributed execution, on-call rotation, or SLA.
 - **No real alerting.** The notifier is a local dry run; no email, Slack, or webhook credential is used or stored.
@@ -294,45 +187,23 @@ Read the columns, keys, relationships, sample rows, and KPI rules in [docs/data-
 5. **Add CI with a pinned Postgres service and a mocked BigQuery boundary.** Keep the cloud credentials out of CI.
 6. **Record a short demo.** A 60-second lineage-to-run-to-failure walkthrough is stronger than a static screenshot alone.
 
-<a id="pending-evidence"></a>
-## ⏳ Pending evidence
-
-| Item | Status | Trigger | Destination |
-|---|---|---|---|
-| Dagster asset graph | `done` — Task 2 accepted | Task 2 accepted | README architecture + STATUS |
-| P02 build materialization | `done` — Task 3 accepted, 95/95 in Dagster | Task 3 accepted | STATUS + run history |
-| Export manifest | `done` — Task 4 accepted, 5 CSVs + manifest at 688 rows | Task 4 accepted | `data/README.md` + STATUS |
-| BigQuery load | `done` — Task 5 accepted, typed schemas, `beanstream_marts` loaded | Task 5 accepted | STATUS + evidence ledger |
-| Parity gate | `done` — Task 6 accepted, PASS 6/6 KPIs, 5/5 counts, hard stop proven | Task 6 accepted | README + `docs/parity-report.md` |
-| Retry/failure drill | `done` — Task 7 accepted, four drills recorded | Task 7 accepted | `docs/failure-drills.md` + runbook |
-| Schedule and notification | `done` — Task 8 accepted, stopped-by-default schedule + dry-run notifier | Task 8 accepted | README + `docs/runbook.md` |
-| Screenshots | `done` — five real captures on 2026-12-11, provenance recorded | Build verified | `screenshots/` + README |
-| Case study | `done` — written 2026-12-11; screenshot embeds arrive with the captures | Build + screenshots | `CASE-STUDY.md` |
-| Public repo URL | `done` — [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt) (2026-12-11) | Task 9 accepted | README + STATUS + evidence ledger |
-| CI run | `pending` | A workflow actually passes | README badge + STATUS |
-
 <a id="documentation-map"></a>
 ## 🗺️ Documentation map
 
 | Document | Use it when |
 |---|---|
 | [STATUS.md](STATUS.md) | You need the authoritative state, blockers, and next action |
-| [START-HERE.md](START-HERE.md) | You are starting Task 1 and need the exact steps |
-| [TASKS.md](TASKS.md) | You are on a later gate and need a standalone card |
-| [CASE-STUDY.md](CASE-STUDY.md) | You want the full story: manual chain → orchestration → failure drill → parity gate → runbook → next |
-| [docs/build-walkthrough.md](docs/build-walkthrough.md) | You want the conceptual overview plus the Task 2–9 build path |
-| [docs/](docs/README.md) | You want the documentation hub and reading order |
+| [CASE-STUDY.md](CASE-STUDY.md) | You want the full evidence narrative |
+| [docs/README.md](docs/README.md) | You need the documentation hub and the full reading order |
 | [docs/guide.md](docs/guide.md) | You need first run, commands, reset, changes, or troubleshooting |
 | [docs/data-dictionary.md](docs/data-dictionary.md) | You need grain, keys, columns, sample rows, or KPI formulas |
-| [docs/parity-report.md](docs/parity-report.md) | You need the verified cloud-vs-local parity result |
-| [docs/failure-drills.md](docs/failure-drills.md) | You need the retry scope and the recorded failure drills |
-| [docs/runbook.md](docs/runbook.md) | You need the normal, failure, retry, recovery, expiry, or pause/resume path |
-| [docs/load-log.md](docs/load-log.md) | You need the BigQuery load record and schema decisions |
 | [docs/glossary.md](docs/glossary.md) | A Dagster, dbt, cloud, or observability term is unfamiliar |
-| [data/README.md](data/README.md) | You need the generated artifact layout and provenance |
 | [screenshots/README.md](screenshots/README.md) | You need the capture contract and provenance record |
+| [data/README.md](data/README.md) | You need the generated artifact layout and provenance |
 | [P02 — BeanStream dbt](https://github.com/malikb0/beanstream-dbt) | You need the upstream warehouse and its tests |
 | [P03 — BeanStream Cloud Warehouse](https://github.com/malikb0/beanstream-cloud-warehouse) | You need the cloud load, parity, benchmark, and cost contract |
+
+Follow [docs/README.md](docs/README.md) for the complete reading order and the narrower reference docs (parity report, failure drills, runbook, load log, build walkthrough).
 
 <a id="licence"></a>
 ## ⚖️ Licence and provenance

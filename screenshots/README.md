@@ -65,6 +65,6 @@ absolute paths; no result content was added, removed, or altered anywhere.
 
 ## 🔗 Related
 
-- [README](../README.md) — the evidence map and pending table.
+- [README](../README.md) — the evidence map and project story.
 - [STATUS](../STATUS.md) — the authoritative project state.
 - [Operator guide](../docs/guide.md) — the run commands that produce the evidence.

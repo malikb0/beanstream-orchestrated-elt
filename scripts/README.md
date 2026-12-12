@@ -12,13 +12,12 @@ The P02 container `beanstream-dbt-postgres-1` is already running; start it from 
 |---|---|---|
 | `check_env.sh` | `ready` | Preflight: repo root, Python, Dagster import, P02 dbt, Docker, P02 container, mart row counts, BigQuery CLI. |
 | `p02_psql.sh` | `ready` | Run SQL inside the running P02 container via `docker exec`. |
-| `dbt_build.sh` | `pending — Task 3` | Owner-written wrapper for the P02 `dbt build` command. |
-| `export_marts.sh` | `pending — Task 4` | Owner-written export of the five marts to CSV plus a checksum manifest. |
-| `load_marts.sh` | `pending — Task 5` | Owner-written BigQuery dataset creation and typed table load. |
-| `parity_gate.sh` | `pending — Task 6` | Owner-written six-KPI, five-count, orphan, and duplicate-key gate. |
-| `notify.sh` | `pending — Task 8` | Owner-written local dry-run notification writer. |
+| `dbt_build.sh` | `implemented — Task 3` | Wrapper for the P02 `dbt build` command. |
+| `export_marts.sh` | `implemented — Task 4` | Export of the five marts to CSV plus a checksum manifest. |
+| `load_marts.sh` | `implemented — Task 5` | BigQuery dataset creation and typed table load. |
+| `parity_gate.sh` | `implemented — Task 6` | Six-KPI, five-count, orphan, and duplicate-key gate. |
 
-The pending scripts do not exist yet. A "No such file or directory" error is expected until the matching task creates the file.
+The `notify` station is a Dagster asset (`orchestration/assets.py`), not a shell script, so it is not listed here. All scripts above are exercised by the published chain.
 
 ## 📏 Rules
 

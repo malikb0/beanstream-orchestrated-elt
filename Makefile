@@ -4,7 +4,7 @@ VENV ?= .venv
 PYTHON ?= python3
 VENV_PYTHON := $(VENV)/bin/python
 
-.PHONY: help setup check tree docs-check
+.PHONY: help setup check tree
 
 help:
 	@printf 'BeanStream Orchestrated ELT\n'
@@ -13,7 +13,6 @@ help:
 	@printf '  make setup        Create $(VENV) and install requirements.txt\n'
 	@printf '  make check        Run scripts/check_env.sh preflight\n'
 	@printf '  make tree         Show the project tree (depth 2)\n'
-	@printf '  make docs-check   Run the CV project docs validator\n'
 
 setup:
 	@if [ ! -x "$(VENV_PYTHON)" ]; then \
@@ -30,6 +29,3 @@ check:
 
 tree:
 	@find . -maxdepth 2 -not -path './.git' -not -path './.git/*' | sort
-
-docs-check:
-	python3 "$$HOME/projects/CV/tools/check_project_docs.py" .

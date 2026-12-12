@@ -1,12 +1,12 @@
 # BeanStream Orchestrated ELT — Build Walkthrough
 
-This walkthrough explains what P04 is, what the five stations do, how the three BeanStream projects share a boundary, where files live, and the order in which the build proceeds. It is explanatory documentation for a builder who has finished Task 1 locally and is preparing for Task 2. The task cards in `TASKS.md` remain authoritative for every task's prerequisites, steps, stop conditions, and handoff; this document only gives the surrounding picture.
+This walkthrough explains what P04 is, what the five stations do, how the three BeanStream projects share a boundary, where files live, and the order in which the build proceeded. It is explanatory documentation for a reader who wants the surrounding picture of the finished build; the build is complete and published. The task cards in `TASKS.md` remain authoritative for every task's prerequisites, steps, stop conditions, and handoff.
 
-## What you are building
+## 🏗️ What you are building
 
-P04 is the operations layer around P02 and P03. P02 supplies five tested marts, and P03 supplies the BigQuery copy and the parity design that proves the numbers survived the trip. P04 adds the schedule, the visible dependency graph, the run record, retries for transient command failures, and a hard parity gate that stops the line on a mismatch. The repository starts as a scaffold: the contracts, config, health check, and documentation exist, but no pipeline code has been implemented yet. Building P04 means turning that scaffold into a runnable chain without rewriting the upstream work.
+P04 is the operations layer around P02 and P03. P02 supplies five tested marts, and P03 supplies the BigQuery copy and the parity design that proves the numbers survived the trip. P04 adds the schedule, the visible dependency graph, the run record, retries for transient command failures, and a hard parity gate that stops the line on a mismatch. The repository began as a scaffold of contracts, config, health check, and documentation; the build turned it into a runnable chain without rewriting the upstream work, and it is now complete and published.
 
-## The five stations
+## 🚉 The five stations
 
 Each asset is a station with one job. It consumes the previous station's output and refuses to run when that input is not ready.
 
@@ -20,7 +20,7 @@ Each asset is a station with one job. It consumes the previous station's output 
 
 The parity gate is the hard stop. It is not retried, because a mismatch is a data or logic defect rather than a transient command failure.
 
-## The three projects and the boundary
+## 🧱 The three projects and the boundary
 
 | Project | Owns | Read or write in P04 |
 |---|---|---|
@@ -30,7 +30,7 @@ The parity gate is the hard stop. It is not retried, because a mismatch is a dat
 
 P04 does not rewrite P02 models and does not redefine P03 cloud contracts. It calls the tested build, loads according to the existing cloud contract, and proves the result with its own gate.
 
-## How one run flows
+## 🔄 How one run flows
 
 1. **Build.** `dbt_build` calls P02's tested `dbt build`, streams the output, and records the exit code and the 95/95 check result. A non-zero exit stops the run before export.
 2. **Export.** `export_marts` copies the five marts to CSV and writes a checksum manifest, validating the 688-row contract. A wrong count, header, checksum, or format stops the run before any load.
@@ -50,26 +50,26 @@ flowchart LR
     PAR -->|"FAIL"| HALT["notify does not run"]
 ```
 
-## Where everything lives
+## 🗂️ Where everything lives
 
-| Path | What it is now | What it becomes | Task |
-|---|---|---|---|
-| `orchestration/` | Placeholder modules only; no `definitions.py` | Asset, job, resource, schedule, and definitions code | Tasks 2–8 |
-| `scripts/` | `check_env.sh` and `p02_psql.sh` ready; pipeline scripts absent | Build, export, load, and parity wrappers | Tasks 3–6 |
-| `sql/` | `.gitkeep` only | `kpi_parity.sql` for the cloud KPI query | Task 6 |
-| `bq/schemas/` | `.gitkeep` only | Five JSON schemas, one per mart | Task 5 |
-| `data/export/` | `.gitkeep` only | Five CSVs plus `manifest.json` | Task 4 |
-| `data/parity/` | `.gitkeep` only | Cloud KPI output and parity artifacts | Task 6 |
-| `data/runs/` | `.gitkeep` only | Per-asset run logs written by the command assets | Tasks 3–7 |
-| `data/notifications/` | `.gitkeep` only | Local dry-run `run_<run_id>.json` records | Task 8 |
-| `docs/run-contract.md` | Present; the agreed design from Task 1 | The stable contract, corrected only if a boundary genuinely changes | Task 1 (complete locally; awaiting review) |
-| `workspace.yaml` | `load_from: []` | Loads the `orchestration.definitions` code location | Task 2 |
-| `dagster.yaml` | Telemetry disabled only | Local Dagster configuration; may remain as is | Task 2 |
-| `docs/runbook.md` | Absent | Operator runbook for normal runs, failure, retry, recovery, expiry, and pause/resume | Task 8 (started in Task 7) |
+| Path | What it is | Built in |
+|---|---|---|
+| `orchestration/` | Dagster package: `assets.py`, `jobs.py`, `resources.py`, `definitions.py`, `schedules.py`; five assets, one job, and the stopped daily schedule are wired | Tasks 2–8 |
+| `scripts/` | `check_env.sh`, `p02_psql.sh`, `dbt_build.sh`, `export_marts.sh`, `load_marts.sh`, and `parity_gate.sh`; each command script is exercised by the chain | Tasks 3–6 |
+| `sql/` | `kpi_parity.sql` for the cloud KPI query | Task 6 |
+| `bq/schemas/` | Five JSON schemas, one per mart | Task 5 |
+| `data/export/` | Generated CSVs plus `manifest.json` (gitignored) | Task 4 |
+| `data/parity/` | Generated cloud KPI output and parity artifacts (gitignored) | Task 6 |
+| `data/runs/` | Per-asset run logs written by the command assets (gitignored) | Tasks 3–7 |
+| `data/notifications/` | Local dry-run `run_<run_id>.json` records (gitignored) | Task 8 |
+| `docs/run-contract.md` | The stable run contract, implemented and verified | Task 1 |
+| `workspace.yaml` | Loads the `orchestration.definitions` code location | Task 2 |
+| `dagster.yaml` | Local Dagster configuration | Task 2 |
+| `docs/runbook.md` | Operator runbook for normal runs, failure, retry, recovery, expiry, and pause/resume | Task 8 |
 
-Most of these paths are empty placeholders or do not exist yet. That is the scaffold state, not a broken build.
+Every path above is implemented and exercised by the recorded runs; [STATUS.md](../STATUS.md) owns the live state.
 
-## Build order at a glance
+## 🪜 Build order at a glance
 
 | Task | Outcome | Main files | Proof it passed |
 |---|---|---|---|
@@ -81,13 +81,13 @@ Most of these paths are empty placeholders or do not exist yet. That is the scaf
 | Task 6 | A real `parity_gate` that runs all 20 checks and fails the run on mismatch | `sql/kpi_parity.sql`, `scripts/parity_gate.sh`, `orchestration/assets.py`, `docs/parity-report.md` | 6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate keys, asset exits 0 |
 | Task 7 | Retry policy on transient command assets plus a deliberate failure drill | `orchestration/assets.py`, `docs/failure-drills.md`, `docs/runbook.md` | The drill shows three attempts, final `FAILURE`, a named injected failure, and a clean recovery run |
 | Task 8 | A local daily schedule, a local dry-run notifier, and the operator runbook | `orchestration/schedules.py`, `orchestration/resources.py`, `orchestration/assets.py`, `definitions.py`, `docs/runbook.md` | The schedule shows the intended cron and timezone, a manual run writes a real record, and the runbook covers the required scenarios |
-| Task 9 | Published, verified docs, screenshots, and case study | `README.md`, `STATUS.md`, `CASE-STUDY.md`, `screenshots/`, `docs/guide.md`, `docs/data-dictionary.md` | `check_project_docs.py` prints `PROJECT DOCS: OK`, Mermaid renders, the secret scan is clean, and the screenshots are real |
+| Task 9 | Published, verified docs, screenshots, and case study | `README.md`, `STATUS.md`, `CASE-STUDY.md`, `screenshots/`, `docs/guide.md`, `docs/data-dictionary.md` | The docs links resolve, Mermaid renders, the secret scan is clean, and the screenshots are real |
 
-## Task-by-task build path
+## 🛠️ Task-by-task build path
 
-> `TASKS.md` is the authoritative card for every gate. This section is the map; open the card for exact checklists and stop conditions. Task 1 is included for completeness and is already complete locally; Task 2 is the next build gate after the Task 1 handoff is accepted.
+> `TASKS.md` is the authoritative card for every gate. This section is the map; open the card for exact checklists and stop conditions. The whole ladder is complete and published, so read these as the build record, not as pending work.
 >
-> All `dagster` commands in this section assume an active project virtual environment. `make setup` creates `.venv/` but does not activate it; run `source .venv/bin/activate` in each new terminal before any `dagster` command.
+> All `dagster` commands in this section call the project venv directly (`.venv/bin/dagster`), so no activation step is required; `make setup` creates `.venv/`.
 
 ### Task 1 — Run contract
 
@@ -159,8 +159,8 @@ cd ~/projects/beanstream-dbt
 cd ~/projects/beanstream-orchestrated-elt
 chmod +x scripts/dbt_build.sh
 P02_DIR="${P02_DIR:-$HOME/projects/beanstream-dbt}" bash scripts/dbt_build.sh
-dagster asset materialize -w workspace.yaml --select dbt_build
-P02_DIR=/tmp/does-not-exist dagster asset materialize -w workspace.yaml --select dbt_build
+.venv/bin/dagster asset materialize -m orchestration.definitions --select dbt_build
+P02_DIR=/tmp/does-not-exist .venv/bin/dagster asset materialize -m orchestration.definitions --select dbt_build
 make check
 ```
 
@@ -188,7 +188,7 @@ cd ~/projects/beanstream-orchestrated-elt
 chmod +x scripts/export_marts.sh
 bash scripts/export_marts.sh
 # then run the manifest validator from TASKS.md, Task 4, step 2
-dagster asset materialize -w workspace.yaml --select "dbt_build+"
+.venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build+"
 ```
 
 **Expected:** The script prints `export OK: 5 tables, 688 rows`; the validator prints `manifest OK: 5 tables, 688 rows`; both `dbt_build` and `export_marts` materialize. Headers, PK order, ISO dates, lowercase booleans, and two-decimal money match the contract, and the export metadata shows 688 rows.
@@ -220,7 +220,7 @@ echo "schemas: valid JSON"
 chmod +x scripts/load_marts.sh
 bash scripts/load_marts.sh
 # then run the count query and schema checks from TASKS.md, Task 5, steps 3–4
-dagster asset materialize -w workspace.yaml --select "dbt_build+"
+.venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build++"
 ```
 
 **Expected:** `schemas: valid JSON`; five successful load jobs with no schema, duplicate-table, or billing error. `beanstream_marts` is in `US` with five tables at **40 / 12 / 4 / 362 / 270** (total 688), money is `NUMERIC`, keys/quantities `INT64`, dates `DATE`, `is_weekend` `BOOL`. A second load leaves the counts unchanged.
@@ -251,7 +251,7 @@ mkdir -p data/parity
 bq --project_id="$BQ_PROJECT" query --use_legacy_sql=false --format=csv "$(< sql/kpi_parity.sql)" > data/parity/cloud_kpis.csv
 chmod +x scripts/parity_gate.sh
 bash scripts/parity_gate.sh; echo "parity exit=$?"
-dagster asset materialize -w workspace.yaml --select "dbt_build+"
+.venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build+++"
 ```
 
 **Expected:** six per-metric `PASS` lines; 6/6 KPIs at 7261.50 / 99 / 448 / 73.35 / 0.1750 / 39; 5/5 counts at 40 / 12 / 4 / 362 / 270; all four orphan checks at 0; all five duplicate-PK checks at 0; `parity exit=0`. A deliberately wrong target or temporary mismatch must fail the gate and is not retried. See `TASKS.md`, Task 6, step 6 for the mismatch check.
@@ -275,9 +275,9 @@ dagster asset materialize -w workspace.yaml --select "dbt_build+"
 
 ```bash
 cd ~/projects/beanstream-orchestrated-elt
-P04_FAIL_STAGE=bq_load dagster asset materialize -w workspace.yaml --select bq_load
+P04_FAIL_STAGE=bq_load .venv/bin/dagster asset materialize -m orchestration.definitions --select bq_load
 unset P04_FAIL_STAGE
-dagster asset materialize -w workspace.yaml --select "dbt_build+"
+.venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build++++"
 ```
 
 **Expected:** `dbt_build`, `export_marts`, and `bq_load` carry `RetryPolicy(max_retries=2, delay=30)`; `parity_gate` has none. The drill shows three attempts, a final `FAILURE`, and a log line naming the injected `bq_load` failure. Unset the hook, rerun, and all five assets materialize with parity green. A parity mismatch fails immediately with no retry attempts. See `TASKS.md`, Task 7, step 6 for the no-retry proof.
@@ -303,7 +303,7 @@ dagster asset materialize -w workspace.yaml --select "dbt_build+"
 ```bash
 cd ~/projects/beanstream-orchestrated-elt
 dagster definitions validate -w workspace.yaml
-dagster asset materialize -w workspace.yaml --select "dbt_build+"
+.venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build++++"
 ls -1 data/notifications | tail -n 3
 grep -RIn "dry-run" data/notifications | tail -n 3
 # then open the UI in a second terminal (blocks until Ctrl-C):
@@ -323,16 +323,14 @@ dagster dev -w workspace.yaml
 **You will create:**
 - `README.md`, `STATUS.md`, and the docs/data pages updated to measured results rather than scaffold wording.
 - `CASE-STUDY.md` — manual chain, operational pain, assets, schedule, injected failure, retry and stop/go, parity, notification, next.
-- `screenshots/01-dagster-lineage.png`, `02-successful-run.png`, `03-parity-gate.png`, `04-retry-failure.png` — four real captures.
+- `screenshots/01-dagster-lineage.png`, `02-successful-run.png`, `03-parity-gate.png`, `04-retry-failure.png`, and the supplementary `04b-retry-failure-detail.png` — five real captures.
 - `screenshots/README.md` — provenance, capture method, and redactions.
 - The independent public repo `beanstream-orchestrated-elt`.
-- CV tracker, evidence ledger, catalog, and orchestration log entries.
 
 **Run:**
 
 ```bash
 cd ~/projects/beanstream-orchestrated-elt
-python3 ~/projects/CV/tools/check_project_docs.py ~/projects/beanstream-orchestrated-elt
 mermaid-lint README.md --render
 mermaid-lint docs/guide.md --render
 mermaid-lint docs/data-dictionary.md --render
@@ -341,16 +339,15 @@ git ls-files -z --cached --others --exclude-standard -- '*.md' '*.py' '*.sh' '*.
 # then stage and run the redaction checks in TASKS.md, Task 9, step 6:
 #   git add .
 gh repo view malikb0/beanstream-orchestrated-elt --json url,visibility
-python3 ~/projects/CV/tools/doc_sync.py
 ```
 
-**Expected:** `PROJECT DOCS: OK`; every Mermaid diagram renders with no parse or render error; the secret scan is clean and the redaction checks report `project id: 0 matches`, `personal paths/contact: 0 matches`, and `credentials: none tracked`. Four real PNGs show lineage, five materializations, 6/6 KPIs with 5/5 counts and zero integrity failures, and the injected failure plus recovery. `gh repo view` returns `"visibility":"PUBLIC"` and `https://github.com/malikb0/beanstream-orchestrated-elt`; `doc_sync.py` prints `DOC SYNC: OK`. No screenshot, URL, CI run, production schedule, or real alert is claimed without evidence.
+**Expected:** every Mermaid diagram renders with no parse or render error; the secret scan is clean and the redaction checks report `project id: 0 matches`, `personal paths/contact: 0 matches`, and `credentials: none tracked`. Five real PNGs show lineage, five materializations, 6/6 KPIs with 5/5 counts and zero integrity failures, and the injected failure plus recovery. `gh repo view` returns `"visibility":"PUBLIC"` and `https://github.com/malikb0/beanstream-orchestrated-elt`. No screenshot, URL, CI run, production schedule, or real alert is claimed without evidence.
 
 **What it proves:** A stranger can check the public URL, the captures, and the docs against the same frozen run evidence, so the portfolio claims are defensible line by line.
 
 **Common mistake:** Publishing a mockup, stale screenshot, or missing evidence file; leave the slot pending and fix the matching gate instead of inventing a claim.
 
-## How to know the project is done
+## ✅ How to know the project is done
 
 - [ ] The five materializations appear in order: `dbt_build → export_marts → bq_load → parity_gate → notify`.
 - [ ] `dbt_build` records the P02 95/95 result with `ERROR=0`.
@@ -361,11 +358,11 @@ python3 ~/projects/CV/tools/doc_sync.py
 - [ ] The schedule exists at 06:00 `Asia/Karachi`, is stopped by default, and is visible in the local UI.
 - [ ] `data/notifications/` holds a real dry-run record with the run ID, status, counts, KPI summary, and parity result.
 - [ ] `docs/runbook.md` covers normal run, failure, retry, recovery, BigQuery expiry, pause/resume, and handover.
-- [ ] The four screenshots are real, readable, and redacted, with provenance in `screenshots/README.md`.
+- [ ] The five screenshots are real, readable, and redacted, with provenance in `screenshots/README.md`.
 - [ ] The public URL resolves and reports `PUBLIC`.
-- [ ] `PROJECT DOCS: OK`, Mermaid renders, the secret/redaction scans are clean, and `DOC SYNC: OK`.
+- [ ] Mermaid renders, the docs links resolve, and the secret/redaction scans are clean.
 
-## When you are stuck
+## 🆘 When you are stuck
 
 | Symptom | Where to look | Fix |
 |---|---|---|
@@ -379,7 +376,7 @@ python3 ~/projects/CV/tools/doc_sync.py
 | Notification missing | `docs/guide.md` troubleshooting; `data/notifications/` | The load should fail before the notifier when `BQ_PROJECT` or auth is missing; fix auth, do not fake a run. |
 | Code location not loading | `docs/guide.md`; `workspace.yaml`; Task 2 card | Check the module path and code location; the scaffold intentionally starts with `load_from: []`. |
 
-## Reading map
+## 🗺️ Reading map
 
 | Document | Use it when |
 |---|---|

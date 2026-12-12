@@ -2,11 +2,11 @@
 
 Run record for the `parity_gate` asset: the BigQuery copy in dataset `beanstream_marts` was proven equal to the tested local marts on six KPIs, five row counts, four FK orphan checks, and five duplicate-PK checks. The project id is supplied only through the `BQ_PROJECT` environment variable and is redacted here as `$BQ_PROJECT`; it never appears in any tracked file.
 
-## Result
+## ✅ Result
 
 **PASS — 6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate PKs.** The gate exited 0. A deliberate mismatch (one target changed in a temporary copy) made the gate exit 1, so the gate is a hard stop, not a warning.
 
-## Six KPIs — baseline vs cloud
+## 📊 Six KPIs — baseline vs cloud
 
 Targets are the Task 4 baseline (input contract, `docs/data-dictionary.md`); cloud values are what `sql/kpi_parity.sql` returned from `beanstream_marts.fct_sales` on 2026-12-11.
 
@@ -21,7 +21,7 @@ Targets are the Task 4 baseline (input contract, `docs/data-dictionary.md`); clo
 
 BigQuery CSV drops trailing zeros (`7261.50` prints as `7261.5`, `0.1750` as `0.175`), so the gate compares numerically at the contract scale with a half-unit tolerance on the last reported decimal place. `0.175` equals `0.1750` (a fraction, 21 ÷ 120); a percentage-scale value like `17.50` would fail.
 
-## Five row counts
+## 🔢 Five row counts
 
 | Table | Target | Cloud | Result |
 |---|---:|---:|---|
@@ -33,7 +33,7 @@ BigQuery CSV drops trailing zeros (`7261.50` prints as `7261.5`, `0.1750` as `0.
 
 Total 688 rows, matching the export manifest.
 
-## FK orphan checks (each must be 0)
+## 🔗 FK orphan checks (each must be 0)
 
 | Check | Cloud | Result |
 |---|---:|---|
@@ -42,7 +42,7 @@ Total 688 rows, matching the export manifest.
 | fct_sales.channel_id → dim_channel.channel_id | 0 | PASS |
 | fct_sales.date_id → dim_date.date_id | 0 | PASS |
 
-## Duplicate-PK checks (each must be 0)
+## 🪪 Duplicate-PK checks (each must be 0)
 
 | Check | Cloud | Result |
 |---|---:|---|
@@ -54,7 +54,7 @@ Total 688 rows, matching the export manifest.
 
 `order_id` is a degenerate dimension and repeats by design; it is deliberately **not** tested for uniqueness.
 
-## Method
+## 🧪 Method
 
 - **Cancelled filter.** Revenue, orders, units, AOV, and customers-with-orders use `order_status <> 'cancelled'`; cancelled lines stay in `fct_sales` (21 cancelled orders, 40 cancelled lines) and are filtered in the query, never deleted. Cancellation rate deliberately uses all rows: cancelled distinct orders ÷ all distinct orders.
 - **Distinct counts.** Orders, cancellation rate, and customers use `COUNT(DISTINCT ...)` so a multi-line order counts once; `order_item_id` stays the fact grain.
@@ -63,7 +63,7 @@ Total 688 rows, matching the export manifest.
 - **Hard fail, no retries.** The script exits 1 on any mismatch; the Dagster asset raises on a non-zero gate exit and also raises if a zero exit did not carry the full 6+5+4+5 PASS set. A mismatch is debugged, never papered over, and the baseline targets are never edited to make a run pass.
 - **Query transport.** The KPI SQL is piped to `bq query` on stdin: the bq CLI parses argv as flags and rejects a query whose first line is a `--` comment, so the commented SQL file cannot be passed as an argument.
 
-## Commands run
+## 💻 Commands run
 
 ```bash
 # Preflight
@@ -94,7 +94,7 @@ make check                                                                      
 .venv/bin/dagster definitions validate -w workspace.yaml                          # -> exit 0
 ```
 
-## Deliberate mismatch proof
+## 🚫 Deliberate mismatch proof
 
 A temporary copy of `scripts/parity_gate.sh` with one target changed (revenue `7261.50` → `7261.51`) was run against the same cloud data. The gate failed loudly instead of warning and continuing:
 
@@ -108,7 +108,7 @@ mismatch-proof exit=1
 
 The real script (targets untouched) re-ran afterwards and still exited 0 with `parity OK: 6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate PKs`. The temporary copy was deleted; no baseline file was edited.
 
-## Four-asset chain result
+## ⛓️ Four-asset chain result
 
 `.venv/bin/dagster asset materialize -m orchestration.definitions --select "dbt_build+++"` materialized the four assets in order, RUN_SUCCESS:
 
@@ -119,11 +119,11 @@ The real script (targets untouched) re-ran afterwards and still exited 0 with `p
 | bq_load | `load OK: 5 tables loaded`, counts 40/12/4/362/270 |
 | parity_gate | `parity OK: 6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate PKs`; asset metadata `kpi_passed=6/6`, `counts_passed=5/5`, orphan/duplicate results, `report_path=docs/parity-report.md`, run log under `data/runs/parity_gate/` |
 
-## Porting note
+## 📝 Porting note
 
 BigQuery's CSV output drops trailing zeros (`0.1750` → `0.175`, `7261.50` → `7261.5`), so the gate compares numerically at the contract scale — a fraction at 4-dp tolerance for cancellation rate — rather than by string equality, which keeps `0.175` passing while `17.50` fails.
 
-## Generated artifacts (gitignored)
+## 📦 Generated artifacts (gitignored)
 
 - `data/parity/cloud_kpis.csv` — the KPI query's header + one row, rewritten on every gate run.
 - `data/runs/parity_gate/<run_id>.log` — the full gate output per Dagster run.

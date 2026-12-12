@@ -6,7 +6,7 @@
 > document. Raw terminal captures live under `data/runs/failure_drills/`
 > (gitignored).
 
-## The failure-injection hook
+## 🪝 The failure-injection hook
 
 | Item | Contract |
 |---|---|
@@ -17,8 +17,8 @@
 | Side effects | none possible: no subprocess, table write, manifest, or notification can follow the raise |
 | Recovery | unset `P04_FAIL_STAGE` and rerun the asset or the job |
 
-`notify` is a valid future value, but the notify asset is still a Task 2
-skeleton and wires no hook yet (Task 8 implements it).
+At Task 7, `notify` was a valid future value, but the notify asset was still a
+skeleton and wired no hook yet (Task 8 added it).
 
 > **Correction (2026-12-11, post-Task 8):** the hook is now wired — the `notify`
 > asset calls the same injection check before it writes, so
@@ -30,7 +30,7 @@ Retry scope: `dbt_build`, `export_marts`, and `bq_load` carry
 per the run contract. `parity_gate` has no retry policy: a mismatch is
 deterministic, so retrying would only reproduce the wrong number.
 
-## Drill 2026-12-11 — injected failure on `bq_load`
+## 🛑 Drill 2026-12-11 — injected failure on `bq_load`
 
 Command (`BQ_PROJECT` exported in the shell beforehand; value redacted):
 
@@ -58,7 +58,7 @@ terminal output without a UI or a daemon.
 
 Raw capture: `data/runs/failure_drills/drill-bq_load-ca44ef62.log`.
 
-## Recovery run (same day)
+## ♻️ Recovery run (same day)
 
 ```bash
 unset P04_FAIL_STAGE
@@ -73,11 +73,11 @@ unset P04_FAIL_STAGE
 | Assets materialized | all five: `dbt_build`, `export_marts`, `bq_load`, `parity_gate`, `notify` |
 | bq_load | re-ran the already-proven idempotent `--replace` load: 688 rows (40/12/4/362/270) |
 | parity_gate | green: 6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate PKs |
-| notify | skeleton: logs "not implemented" only — Task 8 completes the chain |
+| notify | skeleton at drill time — Task 8 added the real notifier, and the full-chain run `07968490` records the dry-run notification |
 
 Raw capture: `data/runs/failure_drills/recovery-b95063d4.log`.
 
-## The parity gate does NOT retry (proof)
+## 🚫 The parity gate does NOT retry (proof)
 
 Two independent proofs:
 
@@ -105,7 +105,7 @@ Two independent proofs:
    Captures: `data/runs/failure_drills/parity-no-retry-drill.log` and
    `parity-real-rerun.log`.
 
-## Lesson
+## 💡 Lesson
 
 A stuck command is worth retrying because transient conditions (a network
 blip, a busy filesystem) may resolve on the next attempt, but a wrong part —

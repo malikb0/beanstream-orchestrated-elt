@@ -2,7 +2,7 @@
 
 BeanStream Orchestrated ELT (P04) is a learning project that schedules and observes the tested BeanStream chain `dbt build → export marts → BigQuery load → parity gate → notify` in a local Dagster instance.
 
-> **Status:** build complete (Tasks 1–8). All five stations are wired and the full chain is verified end-to-end with parity PASS (6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate PKs). The active gate is Task 9 (publication) in [TASKS](../TASKS.md). Counts and KPIs on this page are inherited P02/P03 facts that P04 reproduced through its own gate — see the [parity report](parity-report.md).
+> **Status:** build complete and published (Tasks 1–9). All five stations are wired and the full chain is verified end-to-end with parity PASS (6/6 KPIs, 5/5 counts, 0 orphans, 0 duplicate PKs), and the public repo is live at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt). Counts and KPIs on this page are inherited P02/P03 facts that P04 reproduced through its own gate — see the [parity report](parity-report.md). The completed build record is in [TASKS](../TASKS.md).
 
 Jump to: [A day in the life](#day-in-the-life) · [First run](#first-run) · [Why each stage exists](#why-each-stage) · [How to tell it is working](#how-to-tell) · [Everyday commands](#everyday-commands) · [Reset and rebuild](#reset-and-rebuild) · [Change recipes](#change-recipes) · [Troubleshooting](#troubleshooting) · [FAQ](#faq) · [Handover](#handover)
 
@@ -34,7 +34,7 @@ One run is one shift. It can start from the 06:00 Asia/Karachi schedule (local, 
 <a id="first-run"></a>
 ## 🚀 First run
 
-Open the local working copy. P02 is the tested predecessor warehouse at `~/projects/beanstream-dbt`; it supplies the five marts this project orchestrates. P04 is not published yet, so there is no public clone URL.
+Open the local working copy. P02 is the tested predecessor warehouse at `~/projects/beanstream-dbt`; it supplies the five marts this project orchestrates. P04 is published at [github.com/malikb0/beanstream-orchestrated-elt](https://github.com/malikb0/beanstream-orchestrated-elt); the local working copy is still the place to run it.
 
 ### Install dependencies (one time)
 
@@ -79,7 +79,7 @@ flowchart TD
     P02 -->|"no"| START2["cd ~/projects/beanstream-dbt && make up"]
     P02 -->|"yes"| COUNTS{"marts 40/12/4/362/270?"}
     COUNTS -->|"no"| REBUILD["cd ~/projects/beanstream-dbt && make raw && make build"]
-    COUNTS -->|"yes"| TASK1["Open START-HERE.md — write the run contract"]
+    COUNTS -->|"yes"| TASK1["Open START-HERE.md — verify the published build"]
 ```
 
 *Caption: the health check is the first recovery router. Fix the source before writing orchestration code; a broken P02 makes every later asset fail for the wrong reason.*
@@ -106,7 +106,7 @@ The schedule and the notifier are not extra data stations; they are the clock an
 <a id="how-to-tell"></a>
 ## 📈 How to tell it is working
 
-You do not need to trust the UI colour alone. Read the evidence each station leaves. At scaffold time none of these signals exists yet; this is the checklist for the first real run.
+You do not need to trust the UI colour alone. Read the evidence each station leaves. Every signal below exists for the recorded run; use the same checklist on any future run.
 
 | Signal | Where to look | What it means | What it does not prove |
 |---|---|---|---|
@@ -121,7 +121,7 @@ A healthy day leaves a matching chain: one run ID, five materializations, one ma
 <a id="everyday-commands"></a>
 ## 🧰 Everyday commands
 
-Run these from the repository root unless a command says otherwise. At scaffold time only `make setup`, `make check`, and `./scripts/p02_psql.sh` work; the asset and pipeline commands arrive with Tasks 2–8.
+Run these from the repository root unless a command says otherwise. All commands below are implemented and exercised by the published build.
 
 | Command | What it does | Why it matters |
 |---|---|---|
@@ -151,14 +151,14 @@ Start the local Dagster UI after Task 2:
 dagster dev -w workspace.yaml
 ```
 
-Expected: the terminal prints a local URL such as `http://127.0.0.1:3000`, and the UI shows the five assets in dependency order. If the code location is still empty, the UI opens with no assets; that is the scaffold state, not a finished pipeline.
+Expected: the terminal prints a local URL such as `http://127.0.0.1:3000`, and the UI shows the five assets in dependency order. An empty UI means the code location is not wired; diagnose that before you debug P02.
 
 Why this matters: an empty UI means the graph is not wired, not that the data is broken. Diagnose the code location before you debug P02.
 
 Trigger one asset by name after Task 3:
 
 ```bash
-dagster asset materialize -w workspace.yaml --select dbt_build
+.venv/bin/dagster asset materialize -m orchestration.definitions --select dbt_build
 ```
 
 Expected: a run starts, the asset materializes, and the run metadata records the P02 build result. The exact command flags can change between Dagster versions; use the UI if the CLI rejects a flag.
@@ -314,8 +314,8 @@ No real email, Slack, or webhook credentials belong in a public portfolio repo. 
 **Can I use my own BigQuery project?**
 Yes, through `BQ_PROJECT`. Never commit the project ID. The dataset must match the card's location, `US`.
 
-**What does success look like at scaffold time?**
-`make check` shows the P02 marts at 688 rows and `RESULT: READY FOR TASK 1`. The pipeline itself is not expected to run yet.
+**What does success look like?**
+`make check` shows the P02 marts at 688 rows; the five-asset chain runs and the parity gate passes (see [STATUS](../STATUS.md)).
 
 <a id="handover"></a>
 ## 📬 Handover

@@ -34,17 +34,7 @@ P04's answer is an operations layer around the same chain: when it runs, in what
 <a id="stations"></a>
 ## 🏗️ Five stations, one job
 
-The chain is one Dagster asset job, `beanstream_elt_job`, with five assets in strict order. Each station owns one question, and later stations are allowed to assume the earlier answer is true — which is why a failed station stops the line instead of passing a half-true result forward.
-
-| Station | What it owns | Why it exists |
-|---|---|---|
-| `dbt_build` | Invokes P02's real `dbt build` and records the result | The chain never starts from an untested warehouse: it starts from a source that passed 95/95 checks |
-| `export_marts` | Five CSVs plus a checksum manifest | A fixed, inspectable handoff between the local warehouse and the cloud load: the load reads exactly the files the export validated |
-| `bq_load` | Five typed tables into `beanstream_marts` (US), loaded with `--replace` | The cloud copy exists with the right types — money `NUMERIC`, `dim_date.month_start` `DATE` — and the load is rerun-safe |
-| `parity_gate` | Six KPIs, five row counts, four orphan checks, five duplicate-PK checks | The hard stop: a wrong number never ships, and the notifier never announces a run that did not earn it |
-| `notify` | One local dry-run record | The run leaves evidence — run ID, per-asset status, counts, KPI summary, parity result — without a single credential |
-
-The notifier sits behind the gate. A parity failure means `notify` never runs, so a success message the run did not earn can never reach anyone.
+One Dagster asset job, `beanstream_elt_job`, runs five assets in strict order: `dbt_build → export_marts → bq_load → parity_gate → notify`. Each station owns one question and passes a proven answer forward, so a failed station stops the line instead of passing a half-true result. The notifier sits behind the gate: a parity failure means `notify` never runs, so a success message the run did not earn can never reach anyone. The per-asset contract — what each owns, depends on, and fails on — is in [README § Architecture](README.md#architecture).
 
 ![Live Dagster lineage: the five-asset graph in dependency order, with the notifier downstream of the parity gate](screenshots/01-dagster-lineage.png)
 
@@ -158,8 +148,6 @@ Five real UI captures are committed under `screenshots/` — four contract shots
 ## ⚠️ Limits, stated honestly
 
 - **Local Dagster only.** No production deployment, high availability, distributed execution, on-call rotation, or SLA.
-- **688 rows is not a scale test.** It proves orchestration and contracts, not throughput, concurrency, or latency.
-- **No CI yet.** There is no green CI badge until a workflow actually runs.
 - **The notifier is a dry run.** No real alerting channel exists, by design; a real channel is a future extension with secret-backed credentials.
 - **The schedule is a local demonstration, not production uptime.** It is stopped by default, and starting it is a deliberate operator action.
 - **Sandbox constraints apply.** BigQuery Sandbox has no billing and a 60-day table expiry; the re-load path is in the runbook.
@@ -168,11 +156,6 @@ Five real UI captures are committed under `screenshots/` — four contract shots
 <a id="next"></a>
 ## 🔜 What I would do next
 
-1. **Add a sensor for upstream readiness.** Trigger the chain when the P02 build artifact or raw load changes, instead of only on a clock.
-2. **Partition the fact asset by date.** Re-run only the affected dates once the dataset is large enough to justify it.
-3. **Send a real notification through a secret-backed channel.** Keep the dry-run mode as the public default.
-4. **Add asset checks and freshness policies.** Make the parity gate one of several data-quality signals, not the only one.
-5. **Add CI with a pinned Postgres service and a mocked BigQuery boundary.** Keep the cloud credentials out of CI.
-6. **Record a short demo.** A 60-second lineage-to-run-to-failure walkthrough is stronger than a static screenshot alone.
+The next steps — upstream sensors, date partitioning, secret-backed alerting, asset checks and freshness policies, CI, and a short demo — are owned by [README § What I would do next](README.md#next).
 
 Links: [P02 — BeanStream dbt](https://github.com/malikb0/beanstream-dbt) · [P03 — BeanStream Cloud Warehouse](https://github.com/malikb0/beanstream-cloud-warehouse) · [README](README.md) · [STATUS](STATUS.md) · [docs/](docs/README.md)

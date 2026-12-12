@@ -12,7 +12,7 @@ BeanStream Orchestrated ELT (P04) schedules and observes the tested BeanStream m
 | Rows | 688 (40 + 12 + 4 + 362 + 270) |
 | Data | Synthetic, 2024, seed 42 |
 | Orchestrator | Local Dagster instance in this repository |
-| Build state | Build complete. The counts and KPIs below are targets inherited from P02/P03, and P04 has since reproduced them through its own gate: cloud counts in [docs/load-log.md](load-log.md), the six-KPI parity result in [docs/parity-report.md](parity-report.md). |
+| Build state | Build complete and published. The counts and KPIs below are targets inherited from P02/P03, reproduced through P04's own gate (see the [parity report](parity-report.md)): cloud counts in [docs/load-log.md](load-log.md), the six-KPI parity result in [docs/parity-report.md](parity-report.md). |
 
 The counts and KPIs on this page are verified in the predecessor projects. P04 has since reproduced them through its own assets: the parity gate passed 6/6 KPIs and 5/5 counts on 2026-12-11 ([docs/parity-report.md](parity-report.md)), and the cloud counts are recorded in [docs/load-log.md](load-log.md).
 
@@ -276,14 +276,14 @@ These values are verified in P02 and P03. P04 treats them as the parity target a
 
 ## ✅ Verification
 
-At scaffold time, the only runnable check is the source health check:
+Run the source health check:
 
 ```bash
 cd ~/projects/beanstream-orchestrated-elt
 make check
 ```
 
-Expected when P02 is up: the marts line reads `40/12/4/362/270 (688 total)`. Dagster, P02 dbt, and `bq` may appear as `WARN` until the matching task is reached.
+Expected when P02 is up: the marts line reads `40/12/4/362/270 (688 total)`. A `WARN` on Dagster, P02 dbt, or `bq` means that tool is missing locally, not that the build is unverified.
 
 Count the P02 marts directly:
 
@@ -300,4 +300,4 @@ SELECT table_name, row_count FROM (
 
 Expected: `dim_customer` 40 · `dim_product` 12 · `dim_channel` 4 · `dim_date` 362 · `fct_sales` 270.
 
-The cloud count and the six KPIs are verified: [docs/load-log.md](load-log.md) records the BigQuery counts and [docs/parity-report.md](parity-report.md) records the six-KPI parity result.
+The cloud count and the six KPIs are verified: [docs/load-log.md](load-log.md) records the BigQuery counts and [docs/parity-report.md](parity-report.md) records the six-KPI parity result. The source build is verified too: P02's `dbt build` records **95/95** checks with `ERROR=0` inside Dagster, and the full five-asset chain succeeded end-to-end (run `07968490`; see [STATUS.md](../STATUS.md)).

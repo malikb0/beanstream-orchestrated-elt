@@ -24,4 +24,4 @@ Original code and documentation in this repository are released under the MIT Li
 
 ## 📊 Diagrams
 
-Documentation diagrams are rendered with Mermaid.
+Documentation diagrams are rendered with Mermaid; the posters in [`assets/`](assets/) are authored as Inkscape SVG.
